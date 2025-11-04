@@ -1,0 +1,144 @@
+{
+  "type": "PEMENUHAN",
+  "kode": "I",
+  "areas": [
+    {
+      "area": "MANAJEMEN PERUBAHAN",
+      "kode": "1",
+      "sections": [
+        {
+          "section": "Penyusunan Tim Kerja",
+          "kode": "i",
+          "data": [
+            {
+              "kode": "a",
+              "pertanyaan": "Unit kerja telah membentuk tim untuk melakukan pembangunan Zona Integritas",
+              "jawaban": "ya",
+              "keterangan": "Tim ZI telah ditetapkan melalui surat tugas pimpinan.",
+              "file": ["surat-tugas.pdf", "daftar-anggota-tim.xlsx"]
+            },
+            {
+              "kode": "b",
+              "pertanyaan": "Apakah struktur tim mencakup penanggung jawab, koordinator, dan anggota setiap area perubahan?",
+              "jawaban": "proses",
+              "keterangan": "Struktur inti sudah ada, pembaruan penunjukan koordinator area masih diproses.",
+              "file": ["struktur-tim-zi-v1.pptx"]
+            }
+          ]
+        },
+        {
+          "section": "Rencana Kerja Perubahan",
+          "kode": "ii",
+          "data": [
+            {
+              "kode": "a",
+              "pertanyaan": "Apakah rencana kerja perubahan (roadmap) sudah disusun untuk 1 tahun?",
+              "jawaban": "ya",
+              "keterangan": "Roadmap 2025 telah disahkan dan disosialisasikan.",
+              "file": ["roadmap-zi-2025.pdf", "notulen-sosialisasi.docx"]
+            },
+            {
+              "kode": "b",
+              "pertanyaan": "Apakah indikator keberhasilan setiap program sudah ditetapkan?",
+              "jawaban": "tidak",
+              "keterangan": "Indikator masih dalam pembahasan bersama unit terkait.",
+              "file": ["draft-indikator.xlsx"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "area": "PENATAAN TATALAKSANA",
+      "kode": "2",
+      "sections": [
+        {
+          "section": "Standarisasi Proses Bisnis",
+          "kode": "i",
+          "data": [
+            {
+              "kode": "a",
+              "pertanyaan": "Apakah peta proses bisnis unit kerja telah diperbarui tahun ini?",
+              "jawaban": "ya",
+              "keterangan": "Peta proses bisnis direviu triwulan III dan telah dinyatakan final.",
+              "file": ["peta-proses-bisnis-2025.pdf", "berita-acara-reviu.docx"]
+            },
+            {
+              "kode": "b",
+              "pertanyaan": "Apakah SOP layanan utama telah terdigitalisasi?",
+              "jawaban": "proses",
+              "keterangan": "3 dari 5 SOP telah tersedia di aplikasi; 2 SOP lain masih diuji.",
+              "file": ["daftar-sop.xlsx", "tangkapan-layar-aplikasi.zip"]
+            }
+          ]
+        },
+        {
+          "section": "Pemanfaatan Teknologi Informasi",
+          "kode": "ii",
+          "data": [
+            {
+              "kode": "a",
+              "pertanyaan": "Apakah seluruh layanan memiliki kanal daring (online)?",
+              "jawaban": "ya",
+              "keterangan": "Seluruh layanan prioritas memiliki kanal formulir dan pelacakan daring.",
+              "file": ["daftar-kanal-layanan.csv", "manual-pengguna.pdf"]
+            },
+            {
+              "kode": "b",
+              "pertanyaan": "Apakah dilakukan monitoring SLA layanan secara berkala?",
+              "jawaban": "tidak",
+              "keterangan": "Dashboard SLA belum aktif, masih menunggu integrasi data.",
+              "file": ["rencana-integrasi-sla.docx"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "area": "PENATAAN SDM APARATUR",
+      "kode": "3",
+      "sections": [
+        {
+          "section": "Kompetensi dan Pengembangan SDM",
+          "kode": "i",
+          "data": [
+            {
+              "kode": "a",
+              "pertanyaan": "Apakah analisis kebutuhan pelatihan (TNA) telah dilakukan?",
+              "jawaban": "ya",
+              "keterangan": "TNA 2025 selesai dan menjadi dasar rencana diklat.",
+              "file": ["TNA-2025.xlsx", "rencana-pelatihan-2025.pdf"]
+            },
+            {
+              "kode": "b",
+              "pertanyaan": "Apakah seluruh pegawai telah mengikuti pelatihan pelayanan prima?",
+              "jawaban": "proses",
+              "keterangan": "84% pegawai telah mengikuti, batch terakhir dijadwalkan November.",
+              "file": ["rekap-peserta-pelatihan.csv", "jadwal-batch-akhir.pdf"]
+            }
+          ]
+        },
+        {
+          "section": "Kinerja dan Disiplin",
+          "kode": "ii",
+          "data": [
+            {
+              "kode": "a",
+              "pertanyaan": "Apakah penilaian kinerja berbasis SKP dilakukan tepat waktu?",
+              "jawaban": "ya",
+              "keterangan": "Penilaian SKP semester I selesai sesuai jadwal.",
+              "file": ["rekap-penilaian-skp.xlsx"]
+            },
+            {
+              "kode": "b",
+              "pertanyaan": "Apakah tindak lanjut atas pelanggaran disiplin telah terdokumentasi?",
+              "jawaban": "tidak",
+              "keterangan": "Dokumentasi belum terpusat; akan dibuat folder khusus pada e-arsip.",
+              "file": ["rencana-penataan-arsip.docx"]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
