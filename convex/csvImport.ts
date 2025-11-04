@@ -11,8 +11,8 @@ export const importFromCSV = mutation({
         // First row is headers, skip it
         const rows = data.slice(1);
 
-        const areasMap = new Map<string, Doc<"areas"> | Id<"areas">>();
-        const sectionsMap = new Map<string, Doc<"sections"> | Id<"sections">>();
+        const areasMap = new Map<string, Doc<"areas">>();
+        const sectionsMap = new Map<string, Doc<"sections">>();
         const questionsList: Array<{
             sectionId: Id<"sections">;
             pertanyaan: string;
@@ -63,7 +63,7 @@ export const importFromCSV = mutation({
                         type: typeValue as "pemenuhan" | "reform",
                         kode: kodeAreaNum,
                     });
-                    areaRecord = await ctx.db.get(areaId);
+                    areaRecord = await ctx.db.get(areaId) || undefined;
                 }
                 if (areaRecord) {
                     areasMap.set(areaKey, areaRecord);
@@ -95,14 +95,17 @@ export const importFromCSV = mutation({
                 if (existingSection) {
                     sectionRecord = existingSection;
                 } else {
-                    sectionRecord = await ctx.db.insert("sections", {
+                    const sectionId = await ctx.db.insert("sections", {
                         areaId: areaRecord._id,
                         name: section.trim(),
                         score: parseFloat(bobot) || 0,
                         kode: kode_section.trim(),
                     });
+                    sectionRecord = await ctx.db.get(sectionId) || undefined;
                 }
-                sectionsMap.set(sectionKey, sectionRecord);
+                if (sectionRecord) {
+                    sectionsMap.set(sectionKey, sectionRecord);
+                }
             } else {
                 sectionRecord = sectionsMap.get(sectionKey);
             }

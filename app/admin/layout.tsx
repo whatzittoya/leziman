@@ -28,6 +28,7 @@ import {
   Upload,
   LogOut,
   ClipboardList,
+  ClipboardCheck,
 } from "lucide-react";
 
 const adminNavItems = [
@@ -67,6 +68,11 @@ const adminNavItems = [
     href: "/admin/import-drive",
   },
   {
+    title: "Import Jawaban",
+    icon: ClipboardCheck,
+    href: "/admin/import-jawaban",
+  },
+  {
     title: "Member Page (LKE)",
     icon: ClipboardList,
     href: "/lke",
@@ -84,7 +90,7 @@ function AppSidebar({ user }: { user: User | null }) {
   const router = useRouter();
 
   return (
-    <Sidebar className="border-r border-zinc-200 bg-white shadow-xl">
+    <Sidebar variant="inset" className="border-r border-zinc-200 bg-white shadow-xl">
       <SidebarHeader className="border-b border-zinc-100 px-6 py-5">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-md">
@@ -206,10 +212,10 @@ export default function AdminLayout({
   }
 
   return (
-    <SidebarProvider className="overflow-hidden">
+    <SidebarProvider className="flex min-h-screen w-full">
       <AppSidebar user={user} />
-      <SidebarInset className="overflow-auto">
-        <div className="flex h-16 items-center gap-4 border-b border-zinc-200 bg-white px-6 shadow-sm sticky top-0 z-20">
+      <SidebarInset className="flex-1 flex flex-col">
+        <div className="flex h-16 items-center gap-4 border-b border-zinc-200 bg-white px-6 shadow-sm">
           <SidebarTrigger className="hover:bg-zinc-100" />
           <div className="flex items-center gap-3">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-sm">
@@ -221,7 +227,7 @@ export default function AdminLayout({
             <span className="text-sm text-zinc-500">Admin Panel</span>
           </div>
         </div>
-        <main className="flex-1 bg-zinc-50 p-6">
+        <main className="flex-1 bg-zinc-50 p-6 overflow-auto">
           <div className="max-w-7xl mx-auto">{children}</div>
         </main>
       </SidebarInset>

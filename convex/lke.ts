@@ -1,5 +1,6 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
+import { Id } from "./_generated/dataModel";
 
 // Get all years where isOpen=true
 export const getOpenYears = query({
@@ -181,13 +182,34 @@ export const upsertSubmission = mutation({
             .filter((q) => q.eq(q.field("userId"), args.userId))
             .first();
 
-        let submissionId: string;
+        let submissionId: Id<"submissions">;
         if (existing) {
-            await ctx.db.patch(existing._id, {
-                jawaban: args.jawaban,
-                keterangan: args.keterangan,
-                updatedAt: Date.now(),
-            });
+            // Check if anything actually changed
+            const jawabanChanged = existing.jawaban !== args.jawaban;
+            const keteranganChanged = existing.keterangan !== args.keterangan;
+            
+            // Compare documents - check if fileIds changed
+            const existingFileIds = new Set(
+                (await ctx.db
+                    .query("files")
+                    .withIndex("by_submission", (q) => q.eq("submissionId", existing._id))
+                    .collect())
+                    .map(f => f.fileId)
+            );
+            const incomingFileIds = new Set(args.documents.map(d => d.fileId));
+            const documentsChanged = 
+                existingFileIds.size !== incomingFileIds.size ||
+                [...incomingFileIds].some(id => !existingFileIds.has(id)) ||
+                [...existingFileIds].some(id => !incomingFileIds.has(id));
+            
+            // Only update if something actually changed
+            if (jawabanChanged || keteranganChanged || documentsChanged) {
+                await ctx.db.patch(existing._id, {
+                    jawaban: args.jawaban,
+                    keterangan: args.keterangan,
+                    updatedAt: Date.now(),
+                });
+            }
             submissionId = existing._id;
         } else {
             submissionId = await ctx.db.insert("submissions", {
@@ -221,13 +243,20 @@ export const upsertSubmission = mutation({
         for (const doc of args.documents) {
             const existingFile = existingFiles.find((f) => f.fileId === doc.fileId);
             if (existingFile) {
-                // Update existing file
-                await ctx.db.patch(existingFile._id, {
-                    fileName: doc.fileName,
-                    webViewLink: doc.webViewLink,
-                    folderId: doc.folderId || existingFile.folderId,
-                    updatedAt: now,
-                });
+                // Check if file metadata actually changed
+                const fileNameChanged = existingFile.fileName !== doc.fileName;
+                const webViewLinkChanged = existingFile.webViewLink !== doc.webViewLink;
+                const folderIdChanged = (existingFile.folderId || "") !== (doc.folderId || "");
+                
+                // Only update if something actually changed
+                if (fileNameChanged || webViewLinkChanged || folderIdChanged) {
+                    await ctx.db.patch(existingFile._id, {
+                        fileName: doc.fileName,
+                        webViewLink: doc.webViewLink,
+                        folderId: doc.folderId || existingFile.folderId,
+                        updatedAt: now,
+                    });
+                }
             } else {
                 // Create new file
                 await ctx.db.insert("files", {

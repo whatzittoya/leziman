@@ -215,17 +215,33 @@ export const importJawabanCSV = mutation({
                 .withIndex("by_area", (q) => q.eq("areaId", areaRecord._id))
                 .collect();
 
-            const sectionRecord = sections.find(
+            let sectionRecord = sections.find(
                 (s) => s.kode.trim().toLowerCase() === sectionKode
             );
 
+            // Create section if it doesn't exist
             if (!sectionRecord) {
-                const availableSections = sections.map(s => `kode="${s.kode.trim()}"`).join(", ");
-                errors.push(
-                    `Row ${rowIndex + 2}: Section not found - area=${areaRecord.name}, kode="${sectionKode}". Available: ${availableSections}`
-                );
-                skipped++;
-                continue;
+                const sectionName = _section?.trim() || "";
+                const sectionBobot = parseFloat(_bobot?.trim() || "0") || 0;
+
+                const sectionId = await ctx.db.insert("sections", {
+                    areaId: areaRecord._id,
+                    name: sectionName || `Section ${sectionKode}`,
+                    score: sectionBobot,
+                    kode: sectionKode,
+                });
+
+                const createdSection = await ctx.db.get(sectionId);
+
+                if (!createdSection) {
+                    errors.push(
+                        `Row ${rowIndex + 2}: Failed to create section - area=${areaRecord.name}, kode="${sectionKode}"`
+                    );
+                    skipped++;
+                    continue;
+                }
+
+                sectionRecord = createdSection;
             }
 
             // Find question by section and kode (normalize both for comparison)
@@ -234,17 +250,35 @@ export const importJawabanCSV = mutation({
                 .withIndex("by_section", (q) => q.eq("sectionId", sectionRecord._id))
                 .collect();
 
-            const questionRecord = questions.find(
+            let questionRecord = questions.find(
                 (q) => q.kode.trim().toLowerCase() === questionKode
             );
 
+            // Create question if it doesn't exist
             if (!questionRecord) {
-                const availableQuestions = questions.map(q => `kode="${q.kode.trim()}"`).join(", ");
-                errors.push(
-                    `Row ${rowIndex + 2}: Question not found - section=${sectionRecord.name}, kode="${questionKode}". Available: ${availableQuestions}`
-                );
-                skipped++;
-                continue;
+                const pertanyaan = _pertanyaan?.trim() || "";
+                const penjelasan = _keterangan_pertanyaan?.trim() || "";
+                const pilihanJawaban = _pilihan_pertanyaan?.trim() || "";
+
+                const questionId = await ctx.db.insert("questions", {
+                    sectionId: sectionRecord._id,
+                    pertanyaan: pertanyaan || `Question ${questionKode}`,
+                    penjelasan: penjelasan,
+                    kode: questionKode,
+                    pilihan_jawaban: pilihanJawaban,
+                });
+
+                const createdQuestion = await ctx.db.get(questionId);
+
+                if (!createdQuestion) {
+                    errors.push(
+                        `Row ${rowIndex + 2}: Failed to create question - section=${sectionRecord.name}, kode="${questionKode}"`
+                    );
+                    skipped++;
+                    continue;
+                }
+
+                questionRecord = createdQuestion;
             }
 
             // Check if submission already exists

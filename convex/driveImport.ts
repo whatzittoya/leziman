@@ -178,6 +178,49 @@ export const importDriveCSV = mutation({
         // Get all users to create submissions for all users if needed
         const allUsers = await ctx.db.query("users").collect();
 
+        // Pre-fetch all submissions for this year to avoid per-file queries
+        const allSubmissions = await ctx.db
+            .query("submissions")
+            .filter((q) => q.eq(q.field("year"), year))
+            .collect();
+
+        // Pre-fetch all files for these submissions to avoid per-file queries
+        const allFiles = await ctx.db
+            .query("files")
+            .collect();
+
+        // Pre-fetch all folders for this year to avoid per-folder queries
+        const allFolders = await ctx.db
+            .query("folders")
+            .filter((q) => q.eq(q.field("year"), year))
+            .collect();
+
+        // Build lookup maps for fast access
+        // Map: questionId -> userId -> submission
+        const submissionsMap = new Map<string, Map<string, typeof allSubmissions[0]>>();
+        for (const submission of allSubmissions) {
+            const questionKey = submission.questionId;
+            if (!submissionsMap.has(questionKey)) {
+                submissionsMap.set(questionKey, new Map());
+            }
+            submissionsMap.get(questionKey)!.set(submission.userId, submission);
+        }
+
+        // Map: submissionId -> Set<fileId>
+        const filesMap = new Map<string, Set<string>>();
+        for (const file of allFiles) {
+            if (!filesMap.has(file.submissionId)) {
+                filesMap.set(file.submissionId, new Set());
+            }
+            filesMap.get(file.submissionId)!.add(file.fileId);
+        }
+
+        // Map: folderId -> folder
+        const foldersMap = new Map<string, typeof allFolders[0]>();
+        for (const folder of allFolders) {
+            foldersMap.set(folder.folderId, folder);
+        }
+
         // Find root items (those with parent_id that doesn't exist in CSV, or root folder)
         const rootItems = rows.filter(r => !itemMap.has(r.parent_id) || r.parent_id === "");
 
@@ -340,19 +383,15 @@ export const importDriveCSV = mutation({
                         // This is the base root folder (like "LKE_ZI") - don't store it, but don't set baseRootFolderId
                         baseRootFolderId = null;
                     } else {
-                        // Find year folder by checking if it's a root folder for this year
+                        // Find year folder from pre-fetched folders
                         // Year folder will have local_title matching the year and no type/area/section/question
-                        const yearFolder = await ctx.db
-                            .query("folders")
-                            .filter((q) =>
-                                q.eq(q.field("year"), year) &&
-                                q.eq(q.field("folderName"), year.toString()) &&
-                                q.eq(q.field("type"), null) &&
-                                q.eq(q.field("areaId"), null) &&
-                                q.eq(q.field("sectionId"), null) &&
-                                q.eq(q.field("questionId"), null)
-                            )
-                            .first();
+                        const yearFolder = allFolders.find(f =>
+                            f.folderName === year.toString() &&
+                            f.type === null &&
+                            f.areaId === null &&
+                            f.sectionId === null &&
+                            f.questionId === null
+                        );
                         if (yearFolder) {
                             baseRootFolderId = yearFolder.folderId;
                         }
@@ -361,11 +400,8 @@ export const importDriveCSV = mutation({
                     // Skip base root folder (like "LKE_ZI") - don't store it in folders table
                     // Only store year folder and below
                     if (!isBaseRootFolder) {
-                        // Check if folder already exists by folderId
-                        const existingFolder = await ctx.db
-                            .query("folders")
-                            .filter((q) => q.eq(q.field("folderId"), item.id))
-                            .first();
+                        // Check if folder already exists using lookup map
+                        const existingFolder = foldersMap.get(item.id);
 
                         if (existingFolder) {
                             // Update existing folder
@@ -381,11 +417,16 @@ export const importDriveCSV = mutation({
                                 baseRootFolderId: baseRootFolderId,
                                 updatedAt: Date.now(),
                             });
+                            // Update lookup map
+                            const updatedFolder = await ctx.db.get(existingFolder._id);
+                            if (updatedFolder) {
+                                foldersMap.set(item.id, updatedFolder);
+                            }
                             foldersUpdated++;
                         } else {
                             // Create new folder
                             const now = Date.now();
-                            await ctx.db.insert("folders", {
+                            const folderId = await ctx.db.insert("folders", {
                                 year,
                                 type: type || null,
                                 areaId: (areaId as Id<"areas">) || null,
@@ -398,6 +439,12 @@ export const importDriveCSV = mutation({
                                 createdAt: now,
                                 updatedAt: now,
                             });
+                            // Update lookup map
+                            const newFolder = await ctx.db.get(folderId);
+                            if (newFolder) {
+                                foldersMap.set(item.id, newFolder);
+                                allFolders.push(newFolder);
+                            }
                             foldersCreated++;
                         }
                     }
@@ -488,16 +535,12 @@ export const importDriveCSV = mutation({
                     // Get parent folder ID (from item.parent_id)
                     const parentFolderId = item.parent_id || "";
 
-                    // Process each user
+                    // Process each user using pre-fetched data
+                    const questionSubmissions = submissionsMap.get(finalQuestionId) || new Map();
+
                     for (const user of allUsers) {
-                        // Get or create submission for this user, question, and year
-                        let submission = await ctx.db
-                            .query("submissions")
-                            .withIndex("by_question_year", (q) =>
-                                q.eq("questionId", finalQuestionId as Id<"questions">).eq("year", year)
-                            )
-                            .filter((q) => q.eq(q.field("userId"), user._id))
-                            .first();
+                        // Get submission from lookup map
+                        let submission = questionSubmissions.get(user._id);
 
                         // Create submission if it doesn't exist
                         if (!submission) {
@@ -511,19 +554,24 @@ export const importDriveCSV = mutation({
                             });
                             // Get the created submission
                             submission = await ctx.db.get(submissionId);
-                            submissionsCreated++;
+                            if (submission) {
+                                // Update lookup maps
+                                if (!submissionsMap.has(finalQuestionId)) {
+                                    submissionsMap.set(finalQuestionId, new Map());
+                                }
+                                submissionsMap.get(finalQuestionId)!.set(user._id, submission);
+                                if (!filesMap.has(submission._id)) {
+                                    filesMap.set(submission._id, new Set());
+                                }
+                                submissionsCreated++;
+                            }
                         }
 
                         // At this point, submission should not be null
                         if (submission) {
-                            // Check if file already exists in files table for this submission
-                            const existingFile = await ctx.db
-                                .query("files")
-                                .withIndex("by_submission", (q) => q.eq("submissionId", submission!._id))
-                                .filter((q) => q.eq(q.field("fileId"), item.id))
-                                .first();
-
-                            if (!existingFile) {
+                            // Check if file already exists using lookup map
+                            const submissionFiles = filesMap.get(submission._id);
+                            if (!submissionFiles || !submissionFiles.has(item.id)) {
                                 const now = Date.now();
                                 await ctx.db.insert("files", {
                                     submissionId: submission._id,
@@ -534,6 +582,12 @@ export const importDriveCSV = mutation({
                                     createdAt: now,
                                     updatedAt: now,
                                 });
+
+                                // Update lookup map
+                                if (!filesMap.has(submission._id)) {
+                                    filesMap.set(submission._id, new Set());
+                                }
+                                filesMap.get(submission._id)!.add(item.id);
 
                                 submissionsUpdated++;
                             }

@@ -50,7 +50,7 @@ export default function LoginPage() {
       <div className="w-full max-w-md space-y-8 bg-white p-8 rounded-lg border border-zinc-200">
         <div>
           <h2 className="text-3xl font-semibold text-center text-black">
-            {isSignUp ? "Sign Up" : "Sign In"}
+            {isSignUp ? "Sign Up" : "Sign In"} to LEZIMAN
           </h2>
           <p className="mt-2 text-center text-sm text-zinc-600">
             Lembar Kerja Evaluasi ZI Mandiri

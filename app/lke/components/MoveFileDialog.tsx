@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { ArrowRight, ArrowLeft, Loader2 } from "lucide-react";
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
@@ -45,6 +45,7 @@ interface MoveFileDialogProps {
   year: number;
   userId: string;
   onMoveSuccess: () => void;
+  predestinedTarget?: Question | null;
 }
 
 interface FileToMove {
@@ -59,6 +60,7 @@ export function MoveFileDialog({
   year,
   userId,
   onMoveSuccess,
+  predestinedTarget,
 }: MoveFileDialogProps) {
   const [selectedQuestion, setSelectedQuestion] = useState<Question | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -66,6 +68,28 @@ export function MoveFileDialog({
   const [filesToMove, setFilesToMove] = useState<FileToMove[]>([]);
   const [isMoving, setIsMoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Auto-select predestined target when dialog opens
+  useEffect(() => {
+    if (open && predestinedTarget && !selectedQuestion) {
+      setSelectedQuestion(predestinedTarget);
+      // Auto-add all files when predestined target is set
+      if (files.length > 0 && filesToMove.length === 0) {
+        const newFiles = files.map((file) => {
+          const cleanedFilename = removeKodeFromFilename(file.fileName);
+          const newFileName = generateFilenameWithKode(
+            cleanedFilename,
+            predestinedTarget.type,
+            predestinedTarget.areaKode,
+            predestinedTarget.sectionKode,
+            predestinedTarget.kode
+          );
+          return { sourceFile: file, newFileName };
+        });
+        setFilesToMove(newFiles);
+      }
+    }
+  }, [open, predestinedTarget, selectedQuestion, files, filesToMove.length]);
 
   const allQuestions = useQuery(api.questions.getAllQuestions) || [];
 
@@ -89,22 +113,24 @@ export function MoveFileDialog({
   };
 
   const handleMoveFile = (file: File) => {
-    if (!selectedQuestion) return;
+    const targetQuestion = predestinedTarget || selectedQuestion;
+    if (!targetQuestion) return;
 
     const cleanedFilename = removeKodeFromFilename(file.fileName);
     const newFileName = generateFilenameWithKode(
       cleanedFilename,
-      selectedQuestion.type,
-      selectedQuestion.areaKode,
-      selectedQuestion.sectionKode,
-      selectedQuestion.kode
+      targetQuestion.type,
+      targetQuestion.areaKode,
+      targetQuestion.sectionKode,
+      targetQuestion.kode
     );
 
     setFilesToMove([...filesToMove, { sourceFile: file, newFileName }]);
   };
 
   const handleMoveAll = () => {
-    if (!selectedQuestion) return;
+    const targetQuestion = predestinedTarget || selectedQuestion;
+    if (!targetQuestion) return;
 
     const newFiles = files
       .filter((file) => !filesToMove.some((ftm) => ftm.sourceFile.fileId === file.fileId))
@@ -112,10 +138,10 @@ export function MoveFileDialog({
         const cleanedFilename = removeKodeFromFilename(file.fileName);
         const newFileName = generateFilenameWithKode(
           cleanedFilename,
-          selectedQuestion.type,
-          selectedQuestion.areaKode,
-          selectedQuestion.sectionKode,
-          selectedQuestion.kode
+          targetQuestion.type,
+          targetQuestion.areaKode,
+          targetQuestion.sectionKode,
+          targetQuestion.kode
         );
         return { sourceFile: file, newFileName };
       });
@@ -138,7 +164,8 @@ export function MoveFileDialog({
   };
 
   const handleMove = async () => {
-    if (!selectedQuestion || filesToMove.length === 0) return;
+    const targetQuestion = predestinedTarget || selectedQuestion;
+    if (!targetQuestion || filesToMove.length === 0) return;
 
     setIsMoving(true);
     setError(null);
@@ -148,7 +175,7 @@ export function MoveFileDialog({
         await copyFileToQuestion({
           sourceFileId: fileToMove.sourceFile.fileId,
           sourceFileName: fileToMove.sourceFile.fileName,
-          targetQuestionId: selectedQuestion._id,
+          targetQuestionId: targetQuestion._id,
           newFileName: fileToMove.newFileName,
           year,
           userId,
@@ -176,6 +203,16 @@ export function MoveFileDialog({
     }
   };
 
+  // Reset state when dialog closes
+  useEffect(() => {
+    if (!open) {
+      setFilesToMove([]);
+      setSelectedQuestion(null);
+      setSearchQuery("");
+      setError(null);
+    }
+  }, [open]);
+
   const availableFiles = files.filter(
     (file) => !filesToMove.some((ftm) => ftm.sourceFile.fileId === file.fileId)
   );
@@ -198,62 +235,75 @@ export function MoveFileDialog({
         </DialogHeader>
 
         <div className="space-y-4">
-          {/* Question Selection */}
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Select Target Question</label>
-            <Popover open={openCommand} onOpenChange={setOpenCommand}>
-              <PopoverTrigger asChild>
-                <Button
-                  variant="outline"
-                  role="combobox"
-                  aria-expanded={openCommand}
-                  className="w-full justify-between"
-                >
-                  {selectedQuestion
-                    ? `${selectedQuestion.fullKode} - ${selectedQuestion.pertanyaan.substring(0, 50)}${selectedQuestion.pertanyaan.length > 50 ? "..." : ""}`
-                    : "Search questions..."}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-full p-0" align="start">
-                <Command>
-                  <CommandInput
-                    placeholder="Search questions..."
-                    value={searchQuery}
-                    onValueChange={setSearchQuery}
-                  />
-                  <CommandList>
-                    <CommandEmpty>No questions found.</CommandEmpty>
-                    {filteredQuestions.slice(0, 50).map((question: Question) => (
-                      <CommandItem
-                        key={question._id}
-                        value={question._id}
-                        onSelect={() => handleSelectQuestion(question)}
-                      >
-                        <div className="flex flex-col">
-                          <span className="font-medium">
-                            {question.fullKode} - {question.pertanyaan}
-                          </span>
-                          <span className="text-xs text-muted-foreground">
-                            {question.areaName} / {question.sectionName}
-                          </span>
-                        </div>
-                      </CommandItem>
-                    ))}
-                  </CommandList>
-                </Command>
-              </PopoverContent>
-            </Popover>
-          </div>
+          {/* Question Selection - Hide if predestined target is provided */}
+          {!predestinedTarget && (
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Select Target Question</label>
+              <Popover open={openCommand} onOpenChange={setOpenCommand}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    role="combobox"
+                    aria-expanded={openCommand}
+                    className="w-full justify-between"
+                  >
+                    {selectedQuestion
+                      ? `${selectedQuestion.fullKode} - ${selectedQuestion.pertanyaan.substring(0, 50)}${selectedQuestion.pertanyaan.length > 50 ? "..." : ""}`
+                      : "Search questions..."}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-full p-0" align="start">
+                  <Command>
+                    <CommandInput
+                      placeholder="Search questions..."
+                      value={searchQuery}
+                      onValueChange={setSearchQuery}
+                    />
+                    <CommandList>
+                      <CommandEmpty>No questions found.</CommandEmpty>
+                      {filteredQuestions.slice(0, 50).map((question: Question) => (
+                        <CommandItem
+                          key={question._id}
+                          value={question._id}
+                          onSelect={() => handleSelectQuestion(question)}
+                        >
+                          <div className="flex flex-col">
+                            <span className="font-medium">
+                              {question.fullKode} - {question.pertanyaan}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                              {question.areaName} / {question.sectionName}
+                            </span>
+                          </div>
+                        </CommandItem>
+                      ))}
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
+            </div>
+          )}
 
           {/* Breadcrumb */}
-          {selectedQuestion && (
+          {(selectedQuestion || predestinedTarget) && (
             <div className="flex items-center gap-2 text-sm text-zinc-600">
-              {breadcrumbItems.map((item, index) => (
+              {(predestinedTarget ? [
+                {
+                  label: predestinedTarget.type === "pemenuhan" ? "PEMENUHAN" : "REFORM",
+                },
+                { label: predestinedTarget.areaName },
+                { label: predestinedTarget.sectionName },
+              ] : breadcrumbItems).map((item, index) => (
                 <div key={index} className="flex items-center gap-2">
                   {index > 0 && <span>/</span>}
                   <span>{item.label}</span>
                 </div>
               ))}
+              {predestinedTarget && (
+                <span className="text-xs text-blue-600 ml-2">
+                  (Target: {predestinedTarget.fullKode})
+                </span>
+              )}
             </div>
           )}
 
@@ -263,7 +313,7 @@ export function MoveFileDialog({
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-medium">Available Files</h3>
-                {selectedQuestion && availableFiles.length > 0 && (
+                {(selectedQuestion || predestinedTarget) && availableFiles.length > 0 && (
                   <Button
                     variant="ghost"
                     size="sm"
@@ -286,7 +336,7 @@ export function MoveFileDialog({
                       className="flex items-center gap-2 p-2 bg-zinc-50 rounded hover:bg-zinc-100"
                     >
                       <span className="flex-1 text-sm truncate">{file.fileName}</span>
-                      {selectedQuestion && (
+                      {(selectedQuestion || predestinedTarget) && (
                         <Button
                           variant="ghost"
                           size="sm"
@@ -359,7 +409,7 @@ export function MoveFileDialog({
             </Button>
             <Button
             onClick={handleMove}
-            disabled={!selectedQuestion || filesToMove.length === 0 || isMoving}
+            disabled={(!selectedQuestion && !predestinedTarget) || filesToMove.length === 0 || isMoving}
           >
             {isMoving ? (
               <>

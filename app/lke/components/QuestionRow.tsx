@@ -8,6 +8,7 @@ import {
   FolderOpen,
   Loader2,
   Move,
+  ArrowRight,
 } from "lucide-react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
@@ -59,6 +60,29 @@ interface QuestionRowProps {
       webViewLink: string;
     }>;
   } | null;
+  isComparisonMode?: boolean;
+  comparisonYear?: number | null;
+  comparisonSubmission?: {
+    _id: string;
+    jawaban: string;
+    keterangan: string;
+    documents: Array<{
+      fileId: string;
+      fileName: string;
+      webViewLink: string;
+    }>;
+  } | null;
+  latestYearSubmission?: {
+    _id: string;
+    jawaban: string;
+    keterangan: string;
+    documents: Array<{
+      fileId: string;
+      fileName: string;
+      webViewLink: string;
+    }>;
+  } | null;
+  latestYear?: number | null;
 }
 
 export function QuestionRow({
@@ -73,6 +97,11 @@ export function QuestionRow({
   type,
   year,
   initialSubmission,
+  isComparisonMode = false,
+  comparisonYear,
+  comparisonSubmission,
+  latestYearSubmission,
+  latestYear,
 }: QuestionRowProps) {
   const { user } = useAuth();
   const upsertSubmission = useMutation(api.lke.upsertSubmission);
@@ -89,12 +118,14 @@ export function QuestionRow({
       : "skip"
   );
 
+  // In comparison mode, use latest year for folder, otherwise use selected year
+  const folderYear = isComparisonMode && latestYear ? latestYear : year;
   const questionFolder = useQuery(
     api.lke.getFolderByQuestion,
-    year
+    folderYear
       ? {
           questionId: question._id as Id<"questions">,
-          year,
+          year: folderYear,
         }
       : "skip"
   );
@@ -129,12 +160,20 @@ export function QuestionRow({
   >(initialDocuments);
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
   const [moveDialogOpen, setMoveDialogOpen] = useState(false);
+  const [copyDialogOpen, setCopyDialogOpen] = useState(false);
+  const [fileToCopy, setFileToCopy] = useState<{
+    fileId: string;
+    fileName: string;
+    webViewLink: string;
+  } | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [fileToDelete, setFileToDelete] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const isInitialized = useRef(false);
   const lastSyncedSubmissionId = useRef<string | null>(null);
   const isSavingRef = useRef(false);
+  const isCopyingRef = useRef(false);
+  const isSyncingFromServerRef = useRef(false);
 
   // Use refs to track current values for auto-save
   const jawabanRef = useRef(jawaban);
@@ -186,10 +225,15 @@ export function QuestionRow({
       // Sync from server if submission changed or content changed (from external update)
       if (submissionChanged || contentChanged) {
         // Update state to match server
+        isSyncingFromServerRef.current = true;
         setJawaban(effectiveSubmission.jawaban || "");
         setKeterangan(effectiveSubmission.keterangan || "");
         setDocuments(effectiveSubmission.documents || []);
         lastSyncedSubmissionId.current = effectiveSubmission._id;
+        // Clear the flag after a short delay to allow state updates to complete
+        setTimeout(() => {
+          isSyncingFromServerRef.current = false;
+        }, 100);
       }
     }
     // Handle case where submission is null (no submission exists yet)
@@ -210,12 +254,14 @@ export function QuestionRow({
 
   const handleSave = useCallback(async () => {
     if (!user) return;
+    // In comparison mode, save to latest year, otherwise save to selected year
+    const targetYear = isComparisonMode && latestYear ? latestYear : year;
     try {
       isSavingRef.current = true;
       const result = await upsertSubmission({
         userId: user._id as Id<"users">,
         questionId: question._id as Id<"questions">,
-        year,
+        year: targetYear,
         jawaban: jawabanRef.current,
         keterangan: keteranganRef.current,
         documents: documentsRef.current.map(
@@ -240,7 +286,7 @@ export function QuestionRow({
       console.error("Failed to save submission:", error);
       isSavingRef.current = false;
     }
-  }, [user, upsertSubmission, question._id, year]);
+  }, [user, upsertSubmission, question._id, year, isComparisonMode, latestYear]);
 
   const handleAddDocument = (file: {
     fileId: string;
@@ -278,22 +324,40 @@ export function QuestionRow({
 
   useEffect(() => {
     // Only auto-save after initialization is complete
-    if (!isInitialized.current) return;
-
-    const timeoutId = setTimeout(() => {
-      if (
-        jawabanRef.current ||
-        keteranganRef.current ||
-        documentsRef.current.length > 0
-      ) {
-        handleSave();
-      }
-    }, 1000);
-    return () => clearTimeout(timeoutId);
-  }, [jawaban, keterangan, documents, handleSave]);
+    // Skip auto-save if we're currently copying or syncing from server to avoid unnecessary updates
+    if (!isInitialized.current || isCopyingRef.current || isSyncingFromServerRef.current) return;
+    
+    if (isComparisonMode && latestYearSubmission) {
+      // Only auto-save if we're editing the latest year submission
+      const timeoutId = setTimeout(() => {
+        // Double-check we're not copying or syncing before saving
+        if (!isCopyingRef.current && !isSyncingFromServerRef.current && (
+          jawabanRef.current ||
+          keteranganRef.current ||
+          documentsRef.current.length > 0
+        )) {
+          handleSave();
+        }
+      }, 1000);
+      return () => clearTimeout(timeoutId);
+    } else if (!isComparisonMode) {
+      // Normal mode auto-save
+      const timeoutId = setTimeout(() => {
+        // Double-check we're not copying or syncing before saving
+        if (!isCopyingRef.current && !isSyncingFromServerRef.current && (
+          jawabanRef.current ||
+          keteranganRef.current ||
+          documentsRef.current.length > 0
+        )) {
+          handleSave();
+        }
+      }, 1000);
+      return () => clearTimeout(timeoutId);
+    }
+  }, [jawaban, keterangan, documents, handleSave, isComparisonMode, latestYearSubmission]);
 
   const folderPath = generateFolderPath(
-    year,
+    folderYear,
     type,
     areaKode,
     areaName,
@@ -303,6 +367,156 @@ export function QuestionRow({
     question.pertanyaan
   );
   const kode = generateKode(type, areaKode, sectionKode, question.kode);
+
+  // Determine which submission to use based on comparison mode
+  const displaySubmission = isComparisonMode && latestYearSubmission
+    ? latestYearSubmission
+    : effectiveSubmission;
+
+  // In comparison mode, use latestYearSubmission for editing, otherwise use effectiveSubmission
+  const editableSubmission = isComparisonMode && latestYearSubmission
+    ? latestYearSubmission
+    : effectiveSubmission;
+
+  // Update state when latestYearSubmission changes in comparison mode
+  // Skip syncing if we're currently saving or copying to avoid race conditions
+  useEffect(() => {
+    if (isComparisonMode && !isSavingRef.current && !isCopyingRef.current) {
+      if (latestYearSubmission) {
+        // Check if the submission actually changed to avoid unnecessary updates
+        const submissionChanged =
+          !lastSyncedSubmissionId.current ||
+          lastSyncedSubmissionId.current !== latestYearSubmission._id;
+        
+        // Also check if content changed even if ID is the same
+        const contentChanged =
+          jawabanRef.current !== (latestYearSubmission.jawaban || "") ||
+          keteranganRef.current !== (latestYearSubmission.keterangan || "") ||
+          JSON.stringify(documentsRef.current) !==
+            JSON.stringify(latestYearSubmission.documents || []);
+
+        // Only sync if submission changed or content changed
+        if (submissionChanged || contentChanged) {
+          isSyncingFromServerRef.current = true;
+          setJawaban(latestYearSubmission.jawaban || "");
+          setKeterangan(latestYearSubmission.keterangan || "");
+          setDocuments(latestYearSubmission.documents || []);
+          lastSyncedSubmissionId.current = latestYearSubmission._id;
+          // Clear the flag after a short delay to allow state updates to complete
+          setTimeout(() => {
+            isSyncingFromServerRef.current = false;
+          }, 100);
+        }
+      } else {
+        // Only reset if we had a submission before
+        if (lastSyncedSubmissionId.current !== null) {
+          setJawaban("");
+          setKeterangan("");
+          setDocuments([]);
+          lastSyncedSubmissionId.current = null;
+        }
+      }
+    }
+  }, [isComparisonMode, latestYearSubmission]);
+
+  const handleCopyFile = (file: {
+    fileId: string;
+    fileName: string;
+    webViewLink: string;
+  }) => {
+    setFileToCopy(file);
+    setCopyDialogOpen(true);
+  };
+
+  const renderDocumentCell = (
+    docs: Array<{ fileId: string; fileName: string; webViewLink: string }>,
+    isReadOnly: boolean,
+    showCopyButton: boolean
+  ) => {
+    return (
+      <div className="space-y-2">
+        {docs.map((doc) => (
+          <div
+            key={doc.fileId}
+            id={`file-${doc.fileId}`}
+            className={`flex items-center gap-2 ${
+              isReadOnly
+                ? "bg-zinc-300 text-zinc-700 px-2 py-1.5 rounded-lg"
+                : "bg-green-600 text-white px-2 py-1.5 rounded-lg hover:bg-green-700 transition-colors"
+            }`}
+          >
+            <a
+              href={doc.webViewLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`${
+                isReadOnly
+                  ? "text-zinc-700 hover:text-zinc-900"
+                  : "text-white hover:text-green-100"
+              } text-sm flex-1`}
+            >
+              {doc.fileName}
+            </a>
+            <div className="flex items-center gap-1.5 ml-auto">
+              <button
+                onClick={() => window.open(doc.webViewLink, "_blank")}
+                className={`p-1 rounded transition-colors ${
+                  isReadOnly
+                    ? "bg-zinc-400 hover:bg-zinc-500"
+                    : "bg-green-700 hover:bg-green-800"
+                }`}
+                title="Open link"
+              >
+                <LinkIcon className={`w-4 h-4 ${isReadOnly ? "text-zinc-700" : "text-white"}`} />
+              </button>
+              {showCopyButton && isReadOnly && (
+                <button
+                  onClick={() => handleCopyFile(doc)}
+                  className="p-1 bg-blue-600 hover:bg-blue-700 rounded transition-colors"
+                  title="Copy to current year"
+                >
+                  <ArrowRight className="w-4 h-4 text-white" />
+                </button>
+              )}
+              {!isReadOnly && (
+                <button
+                  onClick={() => handleRemoveDocument(doc.fileId)}
+                  className="p-1 bg-green-700 hover:bg-green-800 rounded transition-colors"
+                  title="Delete"
+                >
+                  <Trash2 className="w-4 h-4 text-white" />
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+        {!isReadOnly && (
+          <>
+            {docs.length > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setMoveDialogOpen(true)}
+                className="w-full mb-2"
+              >
+                <Move className="w-3 h-3 mr-1" />
+                Copy Files
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setUploadDialogOpen(true)}
+              className="w-full"
+            >
+              <Plus className="w-3 h-3 mr-1" />
+              Tambah
+            </Button>
+          </>
+        )}
+      </div>
+    );
+  };
 
   return (
     <tr id={id} className="border-b border-zinc-200 hover:bg-zinc-50 bg-white">
@@ -332,85 +546,98 @@ export function QuestionRow({
           {question.penjelasan}
         </div>
       </td>
-      <td className="p-4 min-w-[200px] align-top">
-        <Textarea
-          value={jawaban}
-          onChange={(e) => setJawaban(e.target.value)}
-          placeholder="Enter answer"
-          onBlur={handleSave}
-          rows={3}
-        />
-      </td>
-      <td className="p-2 min-w-[400px] align-top">
-        <div className="space-y-2">
-          {documents.length > 0 && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setMoveDialogOpen(true)}
-              className="w-full mb-2"
-            >
-              <Move className="w-3 h-3 mr-1" />
-              Copy Files
-            </Button>
-          )}
-          {documents.map((doc) => (
-            <div
-              key={doc.fileId}
-              id={`file-${doc.fileId}`}
-              className="flex items-center gap-2 bg-green-600 text-white px-2 py-1.5 rounded-lg hover:bg-green-700 transition-colors"
-            >
-              <a
-                href={doc.webViewLink}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-white hover:text-green-100 text-sm flex-1"
-              >
-                {doc.fileName}
-              </a>
-              <div className="flex items-center gap-1.5 ml-auto">
-                <button
-                  onClick={() => window.open(doc.webViewLink, "_blank")}
-                  className="p-1 bg-green-700 hover:bg-green-800 rounded transition-colors"
-                  title="Open link"
-                >
-                  <LinkIcon className="w-4 h-4 text-white" />
-                </button>
-                <button
-                  onClick={() => handleRemoveDocument(doc.fileId)}
-                  className="p-1 bg-green-700 hover:bg-green-800 rounded transition-colors"
-                  title="Delete"
-                >
-                  <Trash2 className="w-4 h-4 text-white" />
-                </button>
-              </div>
+      {isComparisonMode ? (
+        <>
+          {/* Comparison Year Jawaban */}
+          <td className="p-4 min-w-[200px] align-top">
+            <Textarea
+              value={comparisonSubmission?.jawaban || ""}
+              onChange={() => {}}
+              placeholder="No answer"
+              disabled
+              rows={3}
+              className="bg-zinc-100"
+            />
+          </td>
+          {/* Current Year Jawaban */}
+          <td className="p-4 min-w-[200px] align-top">
+            <Textarea
+              value={jawaban}
+              onChange={(e) => setJawaban(e.target.value)}
+              placeholder="Enter answer"
+              onBlur={handleSave}
+              rows={3}
+            />
+          </td>
+          {/* Comparison Year Documents */}
+          <td className="p-2 min-w-[400px] align-top">
+            {renderDocumentCell(
+              comparisonSubmission?.documents || [],
+              true,
+              true
+            )}
+          </td>
+          {/* Current Year Documents */}
+          <td className="p-2 min-w-[400px] align-top">
+            {renderDocumentCell(documents, false, false)}
+          </td>
+          {/* Comparison Year Keterangan */}
+          <td className="p-4 min-w-[500px] align-top">
+            <Textarea
+              value={comparisonSubmission?.keterangan || ""}
+              onChange={() => {}}
+              placeholder="No remarks"
+              disabled
+              rows={3}
+              className="bg-zinc-100"
+            />
+          </td>
+          {/* Current Year Keterangan */}
+          <td className="p-4 min-w-[500px] align-top">
+            <div className="space-y-2">
+              <Textarea
+                value={keterangan}
+                onChange={(e) => setKeterangan(e.target.value)}
+                placeholder="Enter remarks"
+                onBlur={handleSave}
+                rows={3}
+              />
+              <Button size="sm" onClick={handleSave}>
+                Simpan
+              </Button>
             </div>
-          ))}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setUploadDialogOpen(true)}
-            className="w-full"
-          >
-            <Plus className="w-3 h-3 mr-1" />
-            Tambah
-          </Button>
-        </div>
-      </td>
-      <td className="p-4 min-w-[500px] align-top">
-        <div className="space-y-2">
-          <Textarea
-            value={keterangan}
-            onChange={(e) => setKeterangan(e.target.value)}
-            placeholder="Enter remarks"
-            onBlur={handleSave}
-            rows={3}
-          />
-          <Button size="sm" onClick={handleSave}>
-            Simpan
-          </Button>
-        </div>
-      </td>
+          </td>
+        </>
+      ) : (
+        <>
+          <td className="p-4 min-w-[200px] align-top">
+            <Textarea
+              value={jawaban}
+              onChange={(e) => setJawaban(e.target.value)}
+              placeholder="Enter answer"
+              onBlur={handleSave}
+              rows={3}
+            />
+          </td>
+          <td className="p-2 min-w-[400px] align-top">
+            {renderDocumentCell(documents, false, false)}
+          </td>
+          <td className="p-4 min-w-[500px] align-top">
+            <div className="space-y-2">
+              <Textarea
+                value={keterangan}
+                onChange={(e) => setKeterangan(e.target.value)}
+                placeholder="Enter remarks"
+                onBlur={handleSave}
+                rows={3}
+              />
+              <Button size="sm" onClick={handleSave}>
+                Simpan
+              </Button>
+            </div>
+          </td>
+        </>
+      )}
 
       <DocumentUploadDialog
         open={uploadDialogOpen}
@@ -418,7 +645,7 @@ export function QuestionRow({
         onUploadSuccess={handleAddDocument}
         folderPath={folderPath}
         defaultFilename={kode}
-        year={year}
+        year={folderYear}
         type={type}
         areaId={areaId}
         sectionId={sectionId}
@@ -453,6 +680,67 @@ export function QuestionRow({
           // The submission query will automatically update
         }}
       />
+
+      {/* Copy Dialog for comparison year files */}
+      {fileToCopy && latestYear && (
+        <MoveFileDialog
+          open={copyDialogOpen}
+          onOpenChange={(open) => {
+            setCopyDialogOpen(open);
+            if (!open) {
+              setFileToCopy(null);
+            }
+          }}
+          files={[fileToCopy]}
+          currentQuestion={
+            areaId && sectionId
+              ? {
+                  _id: question._id,
+                  kode: question.kode,
+                  fullKode: kode,
+                  pertanyaan: question.pertanyaan,
+                  sectionId,
+                  sectionName,
+                  sectionKode,
+                  areaId,
+                  areaName,
+                  areaKode,
+                  type,
+                }
+              : null
+          }
+          year={latestYear}
+          userId={user?._id as string}
+          predestinedTarget={
+            areaId && sectionId
+              ? {
+                  _id: question._id,
+                  kode: question.kode,
+                  fullKode: kode,
+                  pertanyaan: question.pertanyaan,
+                  sectionId,
+                  sectionName,
+                  sectionKode,
+                  areaId,
+                  areaName,
+                  areaKode,
+                  type,
+                }
+              : null
+          }
+          onMoveSuccess={() => {
+            // Set copying flag to prevent sync during copy operation
+            isCopyingRef.current = true;
+            setCopyDialogOpen(false);
+            setFileToCopy(null);
+            
+            // Wait a bit for the server to update, then allow syncing again
+            setTimeout(() => {
+              isCopyingRef.current = false;
+            }, 2000); // Give server time to update and query to refetch
+          }}
+        />
+      )}
 
       <AlertDialog
         open={deleteDialogOpen}
