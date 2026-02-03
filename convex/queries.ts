@@ -11,7 +11,7 @@ export const getMessages = query({
 // Get all searchable data for a specific year
 export const getAllSearchableData = query({
     args: { year: v.number() },
-    handler: async (ctx, { year }) => {
+    handler: async (ctx) => {
         const allAreas = await ctx.db.query("areas").collect();
 
         const searchableItems: Array<{
@@ -71,22 +71,59 @@ export const getAllSubmissionsForSearch = query({
             .withIndex("by_user_year", (q) => q.eq("userId", userId).eq("year", year))
             .collect();
 
+        if (submissions.length === 0) {
+            return [];
+        }
+
+        // Fetch all related data in batches to avoid N+1 queries
+        const questionIds = new Set(submissions.map(s => s.questionId));
+        const questions = await Promise.all(
+            Array.from(questionIds).map(id => ctx.db.get(id))
+        );
+        const questionMap = new Map(questions.filter(q => q).map(q => [q!._id, q!]));
+
+        const sectionIds = new Set(questions.filter(q => q).map(q => q!.sectionId));
+        const sections = await Promise.all(
+            Array.from(sectionIds).map(id => ctx.db.get(id))
+        );
+        const sectionMap = new Map(sections.filter(s => s).map(s => [s!._id, s!]));
+
+        const areaIds = new Set(sections.filter(s => s).map(s => s!.areaId));
+        const areas = await Promise.all(
+            Array.from(areaIds).map(id => ctx.db.get(id))
+        );
+        const areaMap = new Map(areas.filter(a => a).map(a => [a!._id, a!]));
+
+        // Fetch files for all submissions in parallel (batched approach)
+        const submissionIds = submissions.map(s => s._id);
+        const filesBySubmissionArray = await Promise.all(
+            submissionIds.map(submissionId =>
+                ctx.db
+                    .query("files")
+                    .withIndex("by_submission", (q) => q.eq("submissionId", submissionId))
+                    .collect()
+            )
+        );
+
+        // Create a map of submissionId -> files
+        const filesBySubmission = new Map<string, typeof filesBySubmissionArray[0]>();
+        submissionIds.forEach((submissionId, index) => {
+            filesBySubmission.set(submissionId, filesBySubmissionArray[index]);
+        });
+
         const result = [];
         for (const submission of submissions) {
-            const question = await ctx.db.get(submission.questionId);
+            const question = questionMap.get(submission.questionId);
             if (!question) continue;
 
-            const section = await ctx.db.get(question.sectionId);
+            const section = sectionMap.get(question.sectionId);
             if (!section) continue;
 
-            const area = await ctx.db.get(section.areaId);
+            const area = areaMap.get(section.areaId);
             if (!area) continue;
 
             // Get files for this submission
-            const files = await ctx.db
-                .query("files")
-                .withIndex("by_submission", (q) => q.eq("submissionId", submission._id))
-                .collect();
+            const files = filesBySubmission.get(submission._id) || [];
 
             result.push({
                 questionId: question._id,

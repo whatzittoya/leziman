@@ -286,7 +286,14 @@ export function QuestionRow({
       console.error("Failed to save submission:", error);
       isSavingRef.current = false;
     }
-  }, [user, upsertSubmission, question._id, year, isComparisonMode, latestYear]);
+  }, [
+    user,
+    upsertSubmission,
+    question._id,
+    year,
+    isComparisonMode,
+    latestYear,
+  ]);
 
   const handleAddDocument = (file: {
     fileId: string;
@@ -322,39 +329,7 @@ export function QuestionRow({
     }
   };
 
-  useEffect(() => {
-    // Only auto-save after initialization is complete
-    // Skip auto-save if we're currently copying or syncing from server to avoid unnecessary updates
-    if (!isInitialized.current || isCopyingRef.current || isSyncingFromServerRef.current) return;
-    
-    if (isComparisonMode && latestYearSubmission) {
-      // Only auto-save if we're editing the latest year submission
-      const timeoutId = setTimeout(() => {
-        // Double-check we're not copying or syncing before saving
-        if (!isCopyingRef.current && !isSyncingFromServerRef.current && (
-          jawabanRef.current ||
-          keteranganRef.current ||
-          documentsRef.current.length > 0
-        )) {
-          handleSave();
-        }
-      }, 1000);
-      return () => clearTimeout(timeoutId);
-    } else if (!isComparisonMode) {
-      // Normal mode auto-save
-      const timeoutId = setTimeout(() => {
-        // Double-check we're not copying or syncing before saving
-        if (!isCopyingRef.current && !isSyncingFromServerRef.current && (
-          jawabanRef.current ||
-          keteranganRef.current ||
-          documentsRef.current.length > 0
-        )) {
-          handleSave();
-        }
-      }, 1000);
-      return () => clearTimeout(timeoutId);
-    }
-  }, [jawaban, keterangan, documents, handleSave, isComparisonMode, latestYearSubmission]);
+  // Auto-save removed - only save when clicking the save button
 
   const folderPath = generateFolderPath(
     folderYear,
@@ -369,14 +344,16 @@ export function QuestionRow({
   const kode = generateKode(type, areaKode, sectionKode, question.kode);
 
   // Determine which submission to use based on comparison mode
-  const displaySubmission = isComparisonMode && latestYearSubmission
-    ? latestYearSubmission
-    : effectiveSubmission;
+  const displaySubmission =
+    isComparisonMode && latestYearSubmission
+      ? latestYearSubmission
+      : effectiveSubmission;
 
   // In comparison mode, use latestYearSubmission for editing, otherwise use effectiveSubmission
-  const editableSubmission = isComparisonMode && latestYearSubmission
-    ? latestYearSubmission
-    : effectiveSubmission;
+  const editableSubmission =
+    isComparisonMode && latestYearSubmission
+      ? latestYearSubmission
+      : effectiveSubmission;
 
   // Update state when latestYearSubmission changes in comparison mode
   // Skip syncing if we're currently saving or copying to avoid race conditions
@@ -387,7 +364,7 @@ export function QuestionRow({
         const submissionChanged =
           !lastSyncedSubmissionId.current ||
           lastSyncedSubmissionId.current !== latestYearSubmission._id;
-        
+
         // Also check if content changed even if ID is the same
         const contentChanged =
           jawabanRef.current !== (latestYearSubmission.jawaban || "") ||
@@ -467,7 +444,9 @@ export function QuestionRow({
                 }`}
                 title="Open link"
               >
-                <LinkIcon className={`w-4 h-4 ${isReadOnly ? "text-zinc-700" : "text-white"}`} />
+                <LinkIcon
+                  className={`w-4 h-4 ${isReadOnly ? "text-zinc-700" : "text-white"}`}
+                />
               </button>
               {showCopyButton && isReadOnly && (
                 <button
@@ -565,7 +544,6 @@ export function QuestionRow({
               value={jawaban}
               onChange={(e) => setJawaban(e.target.value)}
               placeholder="Enter answer"
-              onBlur={handleSave}
               rows={3}
             />
           </td>
@@ -599,7 +577,6 @@ export function QuestionRow({
                 value={keterangan}
                 onChange={(e) => setKeterangan(e.target.value)}
                 placeholder="Enter remarks"
-                onBlur={handleSave}
                 rows={3}
               />
               <Button size="sm" onClick={handleSave}>
@@ -615,7 +592,6 @@ export function QuestionRow({
               value={jawaban}
               onChange={(e) => setJawaban(e.target.value)}
               placeholder="Enter answer"
-              onBlur={handleSave}
               rows={3}
             />
           </td>
@@ -628,7 +604,6 @@ export function QuestionRow({
                 value={keterangan}
                 onChange={(e) => setKeterangan(e.target.value)}
                 placeholder="Enter remarks"
-                onBlur={handleSave}
                 rows={3}
               />
               <Button size="sm" onClick={handleSave}>
@@ -733,7 +708,7 @@ export function QuestionRow({
             isCopyingRef.current = true;
             setCopyDialogOpen(false);
             setFileToCopy(null);
-            
+
             // Wait a bit for the server to update, then allow syncing again
             setTimeout(() => {
               isCopyingRef.current = false;

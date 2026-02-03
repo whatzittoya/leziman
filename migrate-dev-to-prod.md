@@ -14,9 +14,15 @@ Using Convex Dashboard (recommended):
 
 Or using Convex CLI:
 ```bash
-# Make sure you're connected to dev
-npx convex run migrations:exportAllData | jq . > dev-data.json
+# Make sure you're in the project directory and have .env.local configured
+# The command uses your default deployment (from .env.local)
+npx convex run migrations:exportAllData > dev-data.json
 ```
+
+**Note**: 
+- If you get deployment errors, use the **Dashboard method** (recommended above) instead
+- If you get a `jq: parse error`, the raw output will still work - JSON doesn't need to be formatted for import
+- Make sure your `.env.local` has `CONVEX_URL` pointing to your dev deployment
 
 ### 2. Deploy code to production (if not already done)
 

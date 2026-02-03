@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Edit",
+      "Write",
+      "Bash(*)",
+      "Bash(npm *)",
+      "Bash(npx *)"
+    ]
+  }
+}

@@ -127,24 +127,41 @@ export const getAllSubmissionsWithDocuments = query({
             )
             .collect();
 
-        // Get files for all submissions
-        const submissionsWithFiles = await Promise.all(
-            submissions.map(async (submission) => {
-                const files = await ctx.db
-                    .query("files")
-                    .withIndex("by_submission", (q) => q.eq("submissionId", submission._id))
-                    .collect();
+        if (submissions.length === 0) {
+            return {};
+        }
 
-                return {
-                    ...submission,
-                    documents: files.map((f) => ({
-                        fileId: f.fileId,
-                        fileName: f.fileName,
-                        webViewLink: f.webViewLink,
-                    })),
-                };
-            })
+        // Fetch files for all submissions in parallel (batched approach)
+        // This is more efficient than sequential queries but still requires multiple queries
+        // Since Convex doesn't support "IN" queries, we batch with Promise.all
+        const submissionIds = submissions.map(s => s._id);
+        const filesBySubmissionArray = await Promise.all(
+            submissionIds.map(submissionId =>
+                ctx.db
+                    .query("files")
+                    .withIndex("by_submission", (q) => q.eq("submissionId", submissionId))
+                    .collect()
+            )
         );
+
+        // Create a map of submissionId -> files
+        const filesBySubmission = new Map<string, typeof filesBySubmissionArray[0]>();
+        submissionIds.forEach((submissionId, index) => {
+            filesBySubmission.set(submissionId, filesBySubmissionArray[index]);
+        });
+
+        // Combine submissions with their files
+        const submissionsWithFiles = submissions.map((submission) => {
+            const files = filesBySubmission.get(submission._id) || [];
+            return {
+                ...submission,
+                documents: files.map((f) => ({
+                    fileId: f.fileId,
+                    fileName: f.fileName,
+                    webViewLink: f.webViewLink,
+                })),
+            };
+        });
 
         // Create an object map by questionId for easy lookup
         const submissionMap: Record<string, (typeof submissionsWithFiles)[0]> = {};
