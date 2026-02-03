@@ -1,0 +1,138 @@
+{
+  "app": {
+    "name": "Your App Name",
+    "description": "Brief description of your application",
+    "baseUrl": "https://your-app.com",
+    "loginUrl": "/login",
+    "version": "1.0"
+  },
+  "testAccounts": {
+    "admin": {
+      "email": "admin@example.com",
+      "role": "admin",
+      "category": "staff"
+    },
+    "user": {
+      "email": "user@example.com",
+      "role": "user",
+      "category": "customer"
+    }
+  },
+  "features": [
+    {
+      "id": "login",
+      "name": "Login",
+      "description": "Login to the application",
+      "url": "/login",
+      "navigation": "Direct URL access",
+      "role": "public",
+      "steps": [
+        {
+          "step": 1,
+          "action": "navigate",
+          "target": "Login page",
+          "url": "/login",
+          "description": "Navigate to login page"
+        },
+        {
+          "step": 2,
+          "action": "click",
+          "target": "Login button",
+          "xpath": "//button[contains(text(), 'Login')]",
+          "description": "Click login button"
+        },
+        {
+          "step": 3,
+          "action": "wait",
+          "target": "Dashboard redirect",
+          "xpath": "//h1[contains(text(), 'Dashboard')]",
+          "timeout": 10000,
+          "description": "Wait for redirect to dashboard"
+        }
+      ],
+      "fields": [],
+      "modals": [],
+      "expectedOutcome": "Redirected to dashboard"
+    },
+    {
+      "id": "example-feature",
+      "name": "Example Feature",
+      "description": "Description of what this feature does",
+      "url": "/feature-path",
+      "navigation": "How to get here: Dashboard → Menu → Feature",
+      "role": "user",
+      "steps": [
+        {
+          "step": 1,
+          "action": "navigate",
+          "target": "Feature page",
+          "url": "/feature-path",
+          "description": "Navigate to feature page"
+        },
+        {
+          "step": 2,
+          "action": "click",
+          "target": "Action button",
+          "xpath": "//button[contains(., 'Action')]",
+          "description": "Click the action button"
+        },
+        {
+          "step": 3,
+          "action": "fill_field",
+          "target": "Input field",
+          "xpath": "//input[@name='fieldName']",
+          "value": "Sample value",
+          "description": "Fill in the input field"
+        },
+        {
+          "step": 4,
+          "action": "select",
+          "target": "Dropdown",
+          "xpath": "//select[@name='selectField']",
+          "value": "Option 1",
+          "description": "Select an option"
+        },
+        {
+          "step": 5,
+          "action": "click",
+          "target": "Submit button",
+          "xpath": "//button[@type='submit']",
+          "description": "Submit the form"
+        },
+        {
+          "step": 6,
+          "action": "wait",
+          "target": "Success message",
+          "xpath": "//div[contains(@class, 'success')]",
+          "timeout": 5000,
+          "description": "Wait for success notification"
+        }
+      ],
+      "fields": [
+        {
+          "name": "fieldName",
+          "label": "Field Label",
+          "xpath": "//input[@name='fieldName']",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "selectField",
+          "label": "Select Field",
+          "xpath": "//select[@name='selectField']",
+          "type": "select",
+          "required": true,
+          "options": ["Option 1", "Option 2", "Option 3"]
+        }
+      ],
+      "modals": [
+        {
+          "name": "Confirmation Modal",
+          "trigger": "Click submit button",
+          "xpath": "//div[@role='dialog']"
+        }
+      ],
+      "expectedOutcome": "Action completed successfully"
+    }
+  ]
+}

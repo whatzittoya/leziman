@@ -23,6 +23,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Download } from "lucide-react";
 import { generateKode } from "@/lib/utils/kode";
+import { isDemoMode, DEMO_FILE_PAGE } from "@/lib/demo";
 
 export default function LKEPage() {
   const { user, isLoading } = useAuth();
@@ -45,31 +46,36 @@ export default function LKEPage() {
     selectedYear ? { year: selectedYear } : "skip"
   );
 
+  const validUserId =
+    user?._id && typeof user._id === "string" && user._id.length > 0
+      ? (user._id as Id<"users">)
+      : undefined;
+
   // Pre-fetch all submissions for the current user and year
   const allSubmissions = useQuery(
     api.lke.getAllSubmissionsWithDocuments,
-    user && selectedYear
-      ? { userId: user._id as Id<"users">, year: selectedYear }
+    validUserId != null && selectedYear != null
+      ? { userId: validUserId, year: selectedYear }
       : "skip"
   );
 
   // Pre-fetch all submissions for comparison year (if comparison mode is enabled)
   const comparisonSubmissions = useQuery(
     api.lke.getAllSubmissionsWithDocuments,
-    user &&
+    validUserId != null &&
       isComparisonMode &&
-      comparisonYear &&
+      comparisonYear != null &&
       latestYear &&
       comparisonYear !== latestYear.year
-      ? { userId: user._id as Id<"users">, year: comparisonYear }
+      ? { userId: validUserId, year: comparisonYear }
       : "skip"
   );
 
   // Pre-fetch all submissions for latest open year (sekarang) when in comparison mode
   const latestYearSubmissions = useQuery(
     api.lke.getAllSubmissionsWithDocuments,
-    user && isComparisonMode && latestYear
-      ? { userId: user._id as Id<"users">, year: latestYear.year }
+    validUserId != null && isComparisonMode && latestYear
+      ? { userId: validUserId, year: latestYear.year }
       : "skip"
   );
 
@@ -79,6 +85,14 @@ export default function LKEPage() {
     selectedYear && selectedType
       ? { type: selectedType, year: selectedYear }
       : "skip"
+  );
+
+  // Batch fetch all question folders for the year (replaces per-question queries)
+  const folderYear =
+    isComparisonMode && latestYear ? latestYear.year : selectedYear;
+  const allQuestionFolders = useQuery(
+    api.lke.getAllQuestionFolders,
+    folderYear ? { year: folderYear } : "skip"
   );
 
   useEffect(() => {
@@ -303,6 +317,9 @@ export default function LKEPage() {
                               comparisonSubmission={comparisonSubmission}
                               latestYearSubmission={latestYearSubmission}
                               latestYear={latestYear?.year || null}
+                              questionFolder={
+                                allQuestionFolders?.[question._id] || null
+                              }
                             />
                           );
                         })}
@@ -442,7 +459,7 @@ export default function LKEPage() {
             Lembar Kerja Evaluasi
           </h1>
           <div className="flex items-center gap-4">
-            {lkeData && allSubmissions && selectedYear && (
+            {lkeData && allSubmissions && selectedYear && !isDemoMode() && (
               <Button onClick={exportToCSV} variant="outline" className="gap-2">
                 <Download className="w-4 h-4" />
                 Export CSV
@@ -534,31 +551,41 @@ export default function LKEPage() {
                 className="flex items-center gap-2"
               >
                 I. PEMENUHAN
-                {selectedType === "pemenuhan" && typeFolder?.webViewLink && (
-                  <a
-                    href={typeFolder.webViewLink}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={(e) => e.stopPropagation()}
-                    className="ml-2"
-                  >
-                    <FolderOpen className="w-4 h-4" />
-                  </a>
-                )}
+                {selectedType === "pemenuhan" &&
+                  (typeFolder?.webViewLink || isDemoMode()) && (
+                    <a
+                      href={
+                        isDemoMode()
+                          ? DEMO_FILE_PAGE
+                          : (typeFolder?.webViewLink ?? "#")
+                      }
+                      target={isDemoMode() ? "_self" : "_blank"}
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="ml-2"
+                    >
+                      <FolderOpen className="w-4 h-4" />
+                    </a>
+                  )}
               </TabsTrigger>
               <TabsTrigger value="reform" className="flex items-center gap-2">
                 II. REFORM
-                {selectedType === "reform" && typeFolder?.webViewLink && (
-                  <a
-                    href={typeFolder.webViewLink}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={(e) => e.stopPropagation()}
-                    className="ml-2"
-                  >
-                    <FolderOpen className="w-4 h-4" />
-                  </a>
-                )}
+                {selectedType === "reform" &&
+                  (typeFolder?.webViewLink || isDemoMode()) && (
+                    <a
+                      href={
+                        isDemoMode()
+                          ? DEMO_FILE_PAGE
+                          : (typeFolder?.webViewLink ?? "#")
+                      }
+                      target={isDemoMode() ? "_self" : "_blank"}
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="ml-2"
+                    >
+                      <FolderOpen className="w-4 h-4" />
+                    </a>
+                  )}
               </TabsTrigger>
             </TabsList>
 

@@ -46,7 +46,9 @@ export default defineSchema({
         year: v.number(),
         isOpen: v.boolean(),
         createdAt: v.number(),
-    }).index("by_year", ["year"]),
+    })
+        .index("by_year", ["year"])
+        .index("by_isOpen", ["isOpen"]),
 
     // User Submissions
     submissions: defineTable({

@@ -8,7 +8,7 @@ export const getOpenYears = query({
     handler: async (ctx) => {
         return await ctx.db
             .query("lke_years")
-            .filter((q) => q.eq(q.field("isOpen"), true))
+            .withIndex("by_isOpen", (q) => q.eq("isOpen", true))
             .collect();
     },
 });
@@ -19,7 +19,7 @@ export const getLatestOpenYear = query({
     handler: async (ctx) => {
         const openYears = await ctx.db
             .query("lke_years")
-            .filter((q) => q.eq(q.field("isOpen"), true))
+            .withIndex("by_isOpen", (q) => q.eq("isOpen", true))
             .collect();
 
         if (openYears.length === 0) return null;
@@ -120,56 +120,68 @@ export const getAllSubmissionsWithDocuments = query({
         year: v.number(),
     },
     handler: async (ctx, { userId, year }) => {
-        const submissions = await ctx.db
-            .query("submissions")
-            .withIndex("by_user_year", (q) =>
-                q.eq("userId", userId).eq("year", year)
-            )
-            .collect();
+        try {
+            const submissions = await ctx.db
+                .query("submissions")
+                .withIndex("by_user_year", (q) =>
+                    q.eq("userId", userId).eq("year", year)
+                )
+                .collect();
 
-        if (submissions.length === 0) {
+            if (submissions.length === 0) {
+                return {};
+            }
+
+            const submissionIds = submissions.map((s) => s._id);
+            const filesBySubmissionArray = await Promise.all(
+                submissionIds.map((submissionId) =>
+                    ctx.db
+                        .query("files")
+                        .withIndex("by_submission", (q) =>
+                            q.eq("submissionId", submissionId)
+                        )
+                        .collect()
+                )
+            );
+
+            const filesBySubmission = new Map<
+                string,
+                (typeof filesBySubmissionArray)[0]
+            >();
+            submissionIds.forEach((submissionId, index) => {
+                filesBySubmission.set(
+                    String(submissionId),
+                    filesBySubmissionArray[index] ?? []
+                );
+            });
+
+            const submissionsWithFiles = submissions.map((submission) => {
+                const files =
+                    filesBySubmission.get(String(submission._id)) ?? [];
+                return {
+                    ...submission,
+                    jawaban: submission.jawaban ?? "",
+                    keterangan: submission.keterangan ?? "",
+                    documents: files.map((f) => ({
+                        fileId: f.fileId ?? "",
+                        fileName: f.fileName ?? "",
+                        webViewLink: f.webViewLink ?? "",
+                    })),
+                };
+            });
+
+            const submissionMap: Record<
+                string,
+                (typeof submissionsWithFiles)[0]
+            > = {};
+            submissionsWithFiles.forEach((submission) => {
+                submissionMap[String(submission.questionId)] = submission;
+            });
+
+            return submissionMap;
+        } catch {
             return {};
         }
-
-        // Fetch files for all submissions in parallel (batched approach)
-        // This is more efficient than sequential queries but still requires multiple queries
-        // Since Convex doesn't support "IN" queries, we batch with Promise.all
-        const submissionIds = submissions.map(s => s._id);
-        const filesBySubmissionArray = await Promise.all(
-            submissionIds.map(submissionId =>
-                ctx.db
-                    .query("files")
-                    .withIndex("by_submission", (q) => q.eq("submissionId", submissionId))
-                    .collect()
-            )
-        );
-
-        // Create a map of submissionId -> files
-        const filesBySubmission = new Map<string, typeof filesBySubmissionArray[0]>();
-        submissionIds.forEach((submissionId, index) => {
-            filesBySubmission.set(submissionId, filesBySubmissionArray[index]);
-        });
-
-        // Combine submissions with their files
-        const submissionsWithFiles = submissions.map((submission) => {
-            const files = filesBySubmission.get(submission._id) || [];
-            return {
-                ...submission,
-                documents: files.map((f) => ({
-                    fileId: f.fileId,
-                    fileName: f.fileName,
-                    webViewLink: f.webViewLink,
-                })),
-            };
-        });
-
-        // Create an object map by questionId for easy lookup
-        const submissionMap: Record<string, (typeof submissionsWithFiles)[0]> = {};
-        submissionsWithFiles.forEach((submission) => {
-            submissionMap[submission.questionId] = submission;
-        });
-
-        return submissionMap;
     },
 });
 
@@ -204,7 +216,7 @@ export const upsertSubmission = mutation({
             // Check if anything actually changed
             const jawabanChanged = existing.jawaban !== args.jawaban;
             const keteranganChanged = existing.keterangan !== args.keterangan;
-            
+
             // Compare documents - check if fileIds changed
             const existingFileIds = new Set(
                 (await ctx.db
@@ -214,11 +226,11 @@ export const upsertSubmission = mutation({
                     .map(f => f.fileId)
             );
             const incomingFileIds = new Set(args.documents.map(d => d.fileId));
-            const documentsChanged = 
+            const documentsChanged =
                 existingFileIds.size !== incomingFileIds.size ||
                 [...incomingFileIds].some(id => !existingFileIds.has(id)) ||
                 [...existingFileIds].some(id => !incomingFileIds.has(id));
-            
+
             // Only update if something actually changed
             if (jawabanChanged || keteranganChanged || documentsChanged) {
                 await ctx.db.patch(existing._id, {
@@ -264,7 +276,7 @@ export const upsertSubmission = mutation({
                 const fileNameChanged = existingFile.fileName !== doc.fileName;
                 const webViewLinkChanged = existingFile.webViewLink !== doc.webViewLink;
                 const folderIdChanged = (existingFile.folderId || "") !== (doc.folderId || "");
-                
+
                 // Only update if something actually changed
                 if (fileNameChanged || webViewLinkChanged || folderIdChanged) {
                     await ctx.db.patch(existingFile._id, {
@@ -292,63 +304,54 @@ export const upsertSubmission = mutation({
     },
 });
 
-// Get full LKE data with hierarchy
+// Get full LKE data with hierarchy - OPTIMIZED with batch fetching
 export const getFullLKEData = query({
     args: {
         year: v.number(),
     },
     handler: async (ctx, { year }) => {
-        // Get all areas
-        const allAreas = await ctx.db.query("areas").collect();
+        // Fetch all data in parallel (3 queries total instead of N+1)
+        const [allAreas, allSections, allQuestions] = await Promise.all([
+            ctx.db.query("areas").collect(),
+            ctx.db.query("sections").collect(),
+            ctx.db.query("questions").collect(),
+        ]);
 
-        // Organize by type
-        const pemenuhanAreas = allAreas.filter((a) => a.type === "pemenuhan");
-        const reformAreas = allAreas.filter((a) => a.type === "reform");
+        // Build lookup maps for efficient joins
+        const sectionsByArea = new Map<string, typeof allSections>();
+        for (const section of allSections) {
+            const areaId = section.areaId;
+            if (!sectionsByArea.has(areaId)) {
+                sectionsByArea.set(areaId, []);
+            }
+            sectionsByArea.get(areaId)!.push(section);
+        }
 
-        const result = {
-            pemenuhan: await Promise.all(
-                pemenuhanAreas.map(async (area) => {
-                    const sections = await ctx.db
-                        .query("sections")
-                        .withIndex("by_area", (q) => q.eq("areaId", area._id))
-                        .collect();
+        const questionsBySection = new Map<string, typeof allQuestions>();
+        for (const question of allQuestions) {
+            const sectionId = question.sectionId;
+            if (!questionsBySection.has(sectionId)) {
+                questionsBySection.set(sectionId, []);
+            }
+            questionsBySection.get(sectionId)!.push(question);
+        }
 
-                    const sectionsWithQuestions = await Promise.all(
-                        sections.map(async (section) => {
-                            const questions = await ctx.db
-                                .query("questions")
-                                .withIndex("by_section", (q) => q.eq("sectionId", section._id))
-                                .collect();
-                            return { ...section, questions };
-                        })
-                    );
-
-                    return { ...area, sections: sectionsWithQuestions };
-                })
-            ),
-            reform: await Promise.all(
-                reformAreas.map(async (area) => {
-                    const sections = await ctx.db
-                        .query("sections")
-                        .withIndex("by_area", (q) => q.eq("areaId", area._id))
-                        .collect();
-
-                    const sectionsWithQuestions = await Promise.all(
-                        sections.map(async (section) => {
-                            const questions = await ctx.db
-                                .query("questions")
-                                .withIndex("by_section", (q) => q.eq("sectionId", section._id))
-                                .collect();
-                            return { ...section, questions };
-                        })
-                    );
-
-                    return { ...area, sections: sectionsWithQuestions };
-                })
-            ),
+        // Build hierarchy in memory (no additional queries)
+        const buildAreaData = (areas: typeof allAreas) => {
+            return areas.map((area) => {
+                const sections = sectionsByArea.get(area._id) || [];
+                const sectionsWithQuestions = sections.map((section) => ({
+                    ...section,
+                    questions: questionsBySection.get(section._id) || [],
+                }));
+                return { ...area, sections: sectionsWithQuestions };
+            });
         };
 
-        return result;
+        return {
+            pemenuhan: buildAreaData(allAreas.filter((a) => a.type === "pemenuhan")),
+            reform: buildAreaData(allAreas.filter((a) => a.type === "reform")),
+        };
     },
 });
 
@@ -634,6 +637,38 @@ export const finalizeFileCopy = mutation({
         });
 
         return { success: true };
+    },
+});
+
+// Get all question folders for a year - OPTIMIZED batch query
+// This replaces individual getFolderByQuestion calls per question
+export const getAllQuestionFolders = query({
+    args: {
+        year: v.number(),
+    },
+    handler: async (ctx, { year }) => {
+        // Fetch all folders for questions in this year
+        const folders = await ctx.db
+            .query("folders")
+            .filter((q) =>
+                q.and(
+                    q.eq(q.field("year"), year),
+                    q.neq(q.field("questionId"), null)
+                )
+            )
+            .collect();
+
+        // Return as a map of questionId -> folder info
+        const folderMap: Record<string, { folderId: string; webViewLink: string }> = {};
+        for (const folder of folders) {
+            if (folder.questionId) {
+                folderMap[folder.questionId] = {
+                    folderId: folder.folderId,
+                    webViewLink: folder.webViewLink,
+                };
+            }
+        }
+        return folderMap;
     },
 });
 

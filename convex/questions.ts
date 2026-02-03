@@ -95,18 +95,27 @@ export const batchCreateQuestions = mutation({
     },
 });
 
-// Get all questions with area/section info for autocomplete
+// Get all questions with area/section info for autocomplete - OPTIMIZED
 export const getAllQuestions = query({
     args: {},
     handler: async (ctx) => {
-        const allQuestions = await ctx.db.query("questions").collect();
-        const result = [];
+        // Fetch all data in parallel (3 queries instead of N+1)
+        const [allQuestions, allSections, allAreas] = await Promise.all([
+            ctx.db.query("questions").collect(),
+            ctx.db.query("sections").collect(),
+            ctx.db.query("areas").collect(),
+        ]);
 
+        // Build lookup maps
+        const sectionMap = new Map(allSections.map(s => [s._id, s]));
+        const areaMap = new Map(allAreas.map(a => [a._id, a]));
+
+        const result = [];
         for (const question of allQuestions) {
-            const section = await ctx.db.get(question.sectionId);
+            const section = sectionMap.get(question.sectionId);
             if (!section) continue;
 
-            const area = await ctx.db.get(section.areaId);
+            const area = areaMap.get(section.areaId);
             if (!area) continue;
 
             const typePrefix = area.type === "pemenuhan" ? "I" : "II";

@@ -4,6 +4,7 @@ import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import { useAuth } from "@/app/contexts/AuthContext";
+import { isDemoMode } from "@/lib/demo";
 
 export const useSearch = (searchQuery: string, year: number | null) => {
     const { user } = useAuth();
@@ -13,9 +14,13 @@ export const useSearch = (searchQuery: string, year: number | null) => {
         year ? { year } : "skip"
     );
 
+    const validUserId =
+        user?._id && typeof user._id === "string" && user._id.length > 0
+            ? (user._id as Id<"users">)
+            : undefined;
     const submissionsData = useQuery(
         api.queries.getAllSubmissionsForSearch,
-        user && year ? { year, userId: user._id as Id<"users"> } : "skip"
+        validUserId != null && year != null ? { year, userId: validUserId } : "skip"
     );
 
     const searchResults = useMemo(() => {
@@ -160,8 +165,11 @@ export const useSearch = (searchQuery: string, year: number | null) => {
                 }
 
                 // Search in files
-                for (const doc of sub.documents || []) {
+                const docs = sub.documents || [];
+                for (let docIndex = 0; docIndex < docs.length; docIndex++) {
+                    const doc = docs[docIndex];
                     if (doc.fileName.toLowerCase().includes(searchLower)) {
+                        const demo = isDemoMode();
                         results.push({
                             type: "data",
                             text: doc.fileName,
@@ -173,10 +181,12 @@ export const useSearch = (searchQuery: string, year: number | null) => {
                                 section: sub.sectionName,
                             },
                             rawText: doc.fileName,
-                            elementId: `file-${doc.fileId}`,
+                            elementId: demo
+                                ? `file-demo-${sub.questionId}-${docIndex}`
+                                : `file-${doc.fileId}`,
                             areaId: sub.areaId,
                             questionId: sub.questionId,
-                            fileId: doc.fileId,
+                            ...(demo ? {} : { fileId: doc.fileId }),
                         });
                     }
                 }

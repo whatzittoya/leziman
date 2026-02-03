@@ -4,6 +4,7 @@ import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import { FolderOpen } from "lucide-react";
+import { isDemoMode, DEMO_FILE_PAGE } from "@/lib/demo";
 
 interface AreaButtonProps {
   areaId: string;
@@ -37,10 +38,10 @@ export function AreaButton({
       }`}
     >
       {areaKode} - {areaName}
-      {folder?.webViewLink && (
+      {(folder?.webViewLink || isDemoMode()) && (
         <a
-          href={folder.webViewLink}
-          target="_blank"
+          href={isDemoMode() ? DEMO_FILE_PAGE : (folder?.webViewLink ?? "#")}
+          target={isDemoMode() ? "_self" : "_blank"}
           rel="noopener noreferrer"
           onClick={(e) => e.stopPropagation()}
           className={isSelected ? "text-white" : "text-zinc-700"}
@@ -51,6 +52,3 @@ export function AreaButton({
     </button>
   );
 }
-
-
-

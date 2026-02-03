@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { deleteFileFromDrive } from "@/lib/service/delete-file";
 import { generateKode, generateFolderPath } from "@/lib/utils/kode";
+import { isDemoMode, DEMO_FILE_PAGE } from "@/lib/demo";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -83,6 +84,7 @@ interface QuestionRowProps {
     }>;
   } | null;
   latestYear?: number | null;
+  questionFolder?: { folderId: string; webViewLink: string } | null;
 }
 
 export function QuestionRow({
@@ -102,6 +104,7 @@ export function QuestionRow({
   comparisonSubmission,
   latestYearSubmission,
   latestYear,
+  questionFolder,
 }: QuestionRowProps) {
   const { user } = useAuth();
   const upsertSubmission = useMutation(api.lke.upsertSubmission);
@@ -120,15 +123,6 @@ export function QuestionRow({
 
   // In comparison mode, use latest year for folder, otherwise use selected year
   const folderYear = isComparisonMode && latestYear ? latestYear : year;
-  const questionFolder = useQuery(
-    api.lke.getFolderByQuestion,
-    folderYear
-      ? {
-          questionId: question._id as Id<"questions">,
-          year: folderYear,
-        }
-      : "skip"
-  );
 
   // Use initialSubmission if provided, otherwise use query result
   const effectiveSubmission =
@@ -410,65 +404,77 @@ export function QuestionRow({
     isReadOnly: boolean,
     showCopyButton: boolean
   ) => {
+    const demo = isDemoMode();
     return (
       <div className="space-y-2">
-        {docs.map((doc) => (
-          <div
-            key={doc.fileId}
-            id={`file-${doc.fileId}`}
-            className={`flex items-center gap-2 ${
-              isReadOnly
-                ? "bg-zinc-300 text-zinc-700 px-2 py-1.5 rounded-lg"
-                : "bg-green-600 text-white px-2 py-1.5 rounded-lg hover:bg-green-700 transition-colors"
-            }`}
-          >
-            <a
-              href={doc.webViewLink}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={`${
+        {docs.map((doc, index) => {
+          const fileLink = demo ? DEMO_FILE_PAGE : doc.webViewLink;
+          const fileElId = demo
+            ? `file-demo-${question._id}-${index}`
+            : `file-${doc.fileId}`;
+          const rowKey = demo
+            ? `file-demo-${question._id}-${index}`
+            : doc.fileId;
+          return (
+            <div
+              key={rowKey}
+              id={fileElId}
+              className={`flex items-center gap-2 ${
                 isReadOnly
-                  ? "text-zinc-700 hover:text-zinc-900"
-                  : "text-white hover:text-green-100"
-              } text-sm flex-1`}
+                  ? "bg-zinc-300 text-zinc-700 px-2 py-1.5 rounded-lg"
+                  : "bg-green-600 text-white px-2 py-1.5 rounded-lg hover:bg-green-700 transition-colors"
+              }`}
             >
-              {doc.fileName}
-            </a>
-            <div className="flex items-center gap-1.5 ml-auto">
-              <button
-                onClick={() => window.open(doc.webViewLink, "_blank")}
-                className={`p-1 rounded transition-colors ${
+              <a
+                href={fileLink}
+                target={demo ? "_self" : "_blank"}
+                rel="noopener noreferrer"
+                className={`${
                   isReadOnly
-                    ? "bg-zinc-400 hover:bg-zinc-500"
-                    : "bg-green-700 hover:bg-green-800"
-                }`}
-                title="Open link"
+                    ? "text-zinc-700 hover:text-zinc-900"
+                    : "text-white hover:text-green-100"
+                } text-sm flex-1`}
               >
-                <LinkIcon
-                  className={`w-4 h-4 ${isReadOnly ? "text-zinc-700" : "text-white"}`}
-                />
-              </button>
-              {showCopyButton && isReadOnly && (
+                {doc.fileName}
+              </a>
+              <div className="flex items-center gap-1.5 ml-auto">
                 <button
-                  onClick={() => handleCopyFile(doc)}
-                  className="p-1 bg-blue-600 hover:bg-blue-700 rounded transition-colors"
-                  title="Copy to current year"
+                  onClick={() =>
+                    window.open(fileLink, demo ? "_self" : "_blank")
+                  }
+                  className={`p-1 rounded transition-colors ${
+                    isReadOnly
+                      ? "bg-zinc-400 hover:bg-zinc-500"
+                      : "bg-green-700 hover:bg-green-800"
+                  }`}
+                  title="Open link"
                 >
-                  <ArrowRight className="w-4 h-4 text-white" />
+                  <LinkIcon
+                    className={`w-4 h-4 ${isReadOnly ? "text-zinc-700" : "text-white"}`}
+                  />
                 </button>
-              )}
-              {!isReadOnly && (
-                <button
-                  onClick={() => handleRemoveDocument(doc.fileId)}
-                  className="p-1 bg-green-700 hover:bg-green-800 rounded transition-colors"
-                  title="Delete"
-                >
-                  <Trash2 className="w-4 h-4 text-white" />
-                </button>
-              )}
+                {showCopyButton && isReadOnly && (
+                  <button
+                    onClick={() => handleCopyFile(doc)}
+                    className="p-1 bg-blue-600 hover:bg-blue-700 rounded transition-colors"
+                    title="Copy to current year"
+                  >
+                    <ArrowRight className="w-4 h-4 text-white" />
+                  </button>
+                )}
+                {!isReadOnly && (
+                  <button
+                    onClick={() => handleRemoveDocument(doc.fileId)}
+                    className="p-1 bg-green-700 hover:bg-green-800 rounded transition-colors"
+                    title="Delete"
+                  >
+                    <Trash2 className="w-4 h-4 text-white" />
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
         {!isReadOnly && (
           <>
             {docs.length > 0 && (
@@ -507,10 +513,14 @@ export function QuestionRow({
             </span>
             {question.pertanyaan}
           </p>
-          {questionFolder?.webViewLink && (
+          {(questionFolder?.webViewLink || isDemoMode()) && (
             <a
-              href={questionFolder.webViewLink}
-              target="_blank"
+              href={
+                isDemoMode()
+                  ? DEMO_FILE_PAGE
+                  : (questionFolder?.webViewLink ?? "#")
+              }
+              target={isDemoMode() ? "_self" : "_blank"}
               rel="noopener noreferrer"
               className="text-blue-600 hover:text-blue-800 mt-1 shrink-0"
               title="Open folder"

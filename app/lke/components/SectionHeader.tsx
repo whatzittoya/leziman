@@ -4,6 +4,7 @@ import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import { FolderOpen } from "lucide-react";
+import { isDemoMode, DEMO_FILE_PAGE } from "@/lib/demo";
 
 interface SectionHeaderProps {
   sectionId: string;
@@ -29,12 +30,13 @@ export function SectionHeader({
     <div className="flex items-center justify-between mb-4">
       <div className="flex items-center gap-2">
         <h3 className="text-lg font-semibold text-black">
-          {sectionKode} - {sectionName}
+          {sectionKode} - {sectionName} isdemo:{" "}
+          {isDemoMode() ? "true" : "false"}
         </h3>
-        {folder?.webViewLink && (
+        {(folder?.webViewLink || isDemoMode()) && (
           <a
-            href={folder.webViewLink}
-            target="_blank"
+            href={isDemoMode() ? DEMO_FILE_PAGE : (folder?.webViewLink ?? "#")}
+            target={isDemoMode() ? "_self" : "_blank"}
             rel="noopener noreferrer"
             className="text-blue-600 hover:text-blue-800"
           >
@@ -51,6 +53,3 @@ export function SectionHeader({
     </div>
   );
 }
-
-
-
