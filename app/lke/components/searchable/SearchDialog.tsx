@@ -72,18 +72,25 @@ export const SearchDialog = ({
                   </div>
                   <div className="text-xs text-zinc-500 flex gap-1">
                     {result.type === "rootType" && null}
-                    {result.type === "area" && (
-                      <span>{result.hierarchy.type}</span>
+                    {result.type === "area" && result.hierarchy.form && (
+                      <span>{result.hierarchy.form}</span>
                     )}
                     {result.type === "section" && (
                       <span>
-                        {result.hierarchy.type}-{result.hierarchy.area}
+                        {[result.hierarchy.form, result.hierarchy.area]
+                          .filter(Boolean)
+                          .join(" / ")}
                       </span>
                     )}
                     {result.type === "data" && (
                       <span>
-                        {result.hierarchy.type}-{result.hierarchy.area}-
-                        {result.hierarchy.section}
+                        {[
+                          result.hierarchy.form,
+                          result.hierarchy.area,
+                          result.hierarchy.section,
+                        ]
+                          .filter(Boolean)
+                          .join(" / ")}
                       </span>
                     )}
                   </div>

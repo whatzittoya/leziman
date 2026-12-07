@@ -1,13 +1,16 @@
 "use client";
 
-import { useQuery } from "convex/react";
-import { api } from "@/convex/_generated/api";
-import { Id } from "@/convex/_generated/dataModel";
-import { Users, Folder, FileText, TrendingUp } from "lucide-react";
+import { useQuery } from "@/lib/data/hooks";
+import Link from "next/link";
+import { api } from "@/lib/api";
+import type { Id } from "@/lib/db-types";
+import { Users, Folder, FileText, Settings } from "lucide-react";
 import { Breadcrumb } from "../components/Breadcrumb";
+import { BRANDING } from "@/config/branding";
 
 export default function AdminDashboard() {
   const users = useQuery(api.auth.listUsers);
+  const forms = useQuery(api.forms.listForms);
   const areas = useQuery(api.areas.listAreas, {});
   const firstAreaId = areas?.[0]?._id;
   const sections = useQuery(
@@ -17,32 +20,32 @@ export default function AdminDashboard() {
 
   const stats = [
     {
-      name: "Total Users",
+      name: "Users",
       value: users?.length || 0,
       icon: Users,
       bgColor: "bg-blue-100",
       textColor: "text-blue-600",
     },
     {
-      name: "Total Areas",
+      name: "Forms",
+      value: forms?.length || 0,
+      icon: Settings,
+      bgColor: "bg-orange-100",
+      textColor: "text-orange-600",
+    },
+    {
+      name: "Areas",
       value: areas?.length || 0,
       icon: Folder,
       bgColor: "bg-green-100",
       textColor: "text-green-600",
     },
     {
-      name: "Total Sections",
+      name: "Sections",
       value: sections?.length || 0,
       icon: FileText,
       bgColor: "bg-purple-100",
       textColor: "text-purple-600",
-    },
-    {
-      name: "Compliance Rate",
-      value: "92%",
-      icon: TrendingUp,
-      bgColor: "bg-orange-100",
-      textColor: "text-orange-600",
     },
   ];
 
@@ -54,7 +57,7 @@ export default function AdminDashboard() {
           Dashboard
         </h1>
         <p className="mt-2 text-zinc-600">
-          Overview of LEZIMAN (Lembar Kerja Evaluasi ZI Mandiri)
+          Overview of {BRANDING.appName}
         </p>
       </div>
 
@@ -112,6 +115,25 @@ export default function AdminDashboard() {
             </div>
           </a>
 
+          <Link
+            href="/admin/forms"
+            className="block p-4 border border-zinc-200 rounded-lg hover:bg-zinc-50 transition-colors"
+          >
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-orange-100 rounded">
+                <Settings className="w-5 h-5 text-orange-600" />
+              </div>
+              <div>
+                <h3 className="font-semibold text-black">
+                  Manage Forms
+                </h3>
+                <p className="text-sm text-zinc-600">
+                  Build form templates with custom columns
+                </p>
+              </div>
+            </div>
+          </Link>
+
           <a
             href="/admin/areas"
             className="block p-4 border border-zinc-200 rounded-lg hover:bg-zinc-50 transition-colors"
@@ -125,7 +147,7 @@ export default function AdminDashboard() {
                   Manage Areas
                 </h3>
                 <p className="text-sm text-zinc-600">
-                  Organize ZI areas
+                  Set up the hierarchy under each form
                 </p>
               </div>
             </div>
@@ -152,26 +174,22 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {/* Areas Overview */}
-      {areas && areas.length > 0 && (
+      {forms && forms.length > 0 && (
         <div className="bg-white p-6 rounded-lg border border-zinc-200">
-          <h2 className="text-xl font-semibold mb-4 text-black">
-            Areas Overview
-          </h2>
+          <h2 className="text-xl font-semibold mb-4 text-black">Forms Overview</h2>
           <div className="space-y-2">
-            {areas.map((area) => (
+            {forms.map((form) => (
               <div
-                key={area._id}
+                key={form._id}
                 className="flex items-center justify-between p-3 border border-zinc-200 rounded-lg"
               >
                 <div>
-                  <h3 className="font-medium text-black">
-                    {area.name}
-                  </h3>
-                  <p className="text-sm text-zinc-600 uppercase">
-                    {area.type}
-                  </p>
+                  <h3 className="font-medium text-black">{form.name}</h3>
+                  <p className="text-sm text-zinc-600 font-mono">{form.slug}</p>
                 </div>
+                <p className="text-sm text-zinc-600">
+                  {form.areaLabel} → {form.sectionLabel} → {form.questionLabel}
+                </p>
               </div>
             ))}
           </div>

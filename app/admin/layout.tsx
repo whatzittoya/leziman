@@ -29,54 +29,20 @@ import {
   LogOut,
   ClipboardList,
   ClipboardCheck,
-} from "lucide-react";
+  Settings, Library } from "lucide-react";
+import { BRANDING } from "@/config/branding";
 
 const adminNavItems = [
-  {
-    title: "Dashboard",
-    icon: LayoutDashboard,
-    href: "/admin",
-  },
-  {
-    title: "Users",
-    icon: Users,
-    href: "/admin/users",
-  },
-  {
-    title: "Areas",
-    icon: Folder,
-    href: "/admin/areas",
-  },
-  {
-    title: "Indicators",
-    icon: FileText,
-    href: "/admin/indicators",
-  },
-  {
-    title: "View Indicators",
-    icon: Eye,
-    href: "/admin/view-indicators",
-  },
-  {
-    title: "LKE Years",
-    icon: Calendar,
-    href: "/admin/lke-years",
-  },
-  {
-    title: "Import Drive",
-    icon: Upload,
-    href: "/admin/import-drive",
-  },
-  {
-    title: "Import Jawaban",
-    icon: ClipboardCheck,
-    href: "/admin/import-jawaban",
-  },
-  {
-    title: "Member Page (LKE)",
-    icon: ClipboardList,
-    href: "/lke",
-  },
+  { title: "Dashboard", icon: LayoutDashboard, href: "/admin" },
+  { title: "Forms", icon: Settings, href: "/admin/forms" },
+  { title: "Users", icon: Users, href: "/admin/users" },
+  { title: "Areas", icon: Folder, href: "/admin/areas" },
+  { title: "Indicators", icon: FileText, href: "/admin/indicators" },
+  { title: "View Indicators", icon: Eye, href: "/admin/view-indicators" },
+  { title: "Years", icon: Calendar, href: "/admin/lke-years" },
+  { title: "Import Submissions", icon: ClipboardCheck, href: "/admin/import-jawaban" },
+  { title: "Library", icon: Library, href: "/library" },
+  { title: "User View", icon: ClipboardList, href: "/lke" },
 ];
 
 interface User {
@@ -94,11 +60,11 @@ function AppSidebar({ user }: { user: User | null }) {
       <SidebarHeader className="border-b border-zinc-100 px-6 py-5">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-md">
-            <span className="text-lg font-bold">L</span>
+            <span className="text-lg font-bold">{BRANDING.appName.charAt(0)}</span>
           </div>
           <div className="flex flex-col">
             <h1 className="text-lg font-bold text-zinc-900 tracking-tight">
-              LEZIMAN
+              {BRANDING.appName}
             </h1>
             <p className="text-xs text-zinc-500">Admin Panel</p>
           </div>
@@ -219,10 +185,10 @@ export default function AdminLayout({
           <SidebarTrigger className="hover:bg-zinc-100" />
           <div className="flex items-center gap-3">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-sm">
-              <span className="text-sm font-bold">L</span>
+              <span className="text-sm font-bold">{BRANDING.appName.charAt(0)}</span>
             </div>
             <h1 className="text-lg font-bold text-zinc-900 tracking-tight">
-              LEZIMAN
+              {BRANDING.appName}
             </h1>
             <span className="text-sm text-zinc-500">Admin Panel</span>
           </div>

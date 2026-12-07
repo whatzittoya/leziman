@@ -1,0 +1,47 @@
+/**
+ * Centralised user-facing strings. Components import from here so the next
+ * localisation/rebrand is a single-file change.
+ */
+export const LABELS = {
+    save: "Save",
+    saving: "Saving...",
+    saved: "Saved",
+    cancel: "Cancel",
+    delete: "Delete",
+    edit: "Edit",
+    add: "Add",
+    upload: "Upload",
+    uploadDocument: "Add Document",
+    uploadSuccess: "Document uploaded successfully",
+    notes: "Notes",
+    description: "Description",
+    files: "Files",
+    item: "Item",
+    items: "Items",
+    indicator: "Indicator",
+    indicators: "Indicators",
+    score: "Score",
+    weight: "Weight",
+    year: "Year",
+    yearOpen: "Open",
+    yearClosed: "Closed",
+    compareWithPreviousYear: "Compare with previous year",
+    compareWith: "Compare with",
+    selectYear: "Select year",
+    exportCSV: "Export CSV",
+    loading: "Loading...",
+    loadingData: "Loading data...",
+    form: "Form",
+    forms: "Forms",
+    area: "Area",
+    section: "Section",
+    question: "Question",
+    documents: "Documents",
+    supportingDocuments: "Supporting Documents",
+    status: "Status",
+    confirm: "Confirm",
+    required: "Required",
+    optional: "Optional",
+} as const;
+
+export type Labels = typeof LABELS;

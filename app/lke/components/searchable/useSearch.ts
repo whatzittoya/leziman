@@ -1,18 +1,15 @@
 import { useMemo } from "react";
 import { SearchResult } from "./types";
-import { useQuery } from "convex/react";
-import { api } from "@/convex/_generated/api";
-import { Id } from "@/convex/_generated/dataModel";
+import { useQuery } from "@/lib/data/hooks";
+import { api } from "@/lib/api";
+import type { Id } from "@/lib/db-types";
 import { useAuth } from "@/app/contexts/AuthContext";
 import { isDemoMode } from "@/lib/demo";
 
 export const useSearch = (searchQuery: string, year: number | null) => {
     const { user } = useAuth();
 
-    const searchableData = useQuery(
-        api.queries.getAllSearchableData,
-        year ? { year } : "skip"
-    );
+    const searchableData = useQuery(api.queries.getAllSearchableData, {});
 
     const validUserId =
         user?._id && typeof user._id === "string" && user._id.length > 0
@@ -20,70 +17,62 @@ export const useSearch = (searchQuery: string, year: number | null) => {
             : undefined;
     const submissionsData = useQuery(
         api.queries.getAllSubmissionsForSearch,
-        validUserId != null && year != null ? { year, userId: validUserId } : "skip"
+        validUserId != null && year != null ? { year, userId: validUserId } : "skip",
     );
 
-    const searchResults = useMemo(() => {
-        if (!searchQuery.trim() || searchQuery.trim().length < 3 || !searchableData) return [];
-
+    return useMemo(() => {
+        if (!searchQuery.trim() || searchQuery.trim().length < 3 || !searchableData) {
+            return [] as SearchResult[];
+        }
         const results: SearchResult[] = [];
-        const searchLower = searchQuery.toLowerCase();
-
-        // Track unique areas and sections we've already added
+        const lower = searchQuery.toLowerCase();
         const addedAreas = new Set<string>();
         const addedSections = new Set<string>();
 
-        // Search through all searchable data
         for (const item of searchableData) {
-            const typePrefix = item.areaType === "pemenuhan" ? "PEMENUHAN" : "REFORM";
-            const typeKode = item.areaType === "pemenuhan" ? "I" : "II";
-
-            // Search in area name
-            if (item.areaName.toLowerCase().includes(searchLower) && !addedAreas.has(item.areaId)) {
+            if (item.areaName.toLowerCase().includes(lower) && !addedAreas.has(item.areaId)) {
                 results.push({
                     type: "area",
                     text: item.areaName,
                     fieldType: "area",
                     hierarchy: {
-                        type: typePrefix,
-                        typeKode,
+                        form: item.formName ?? undefined,
+                        formSlug: item.formSlug ?? undefined,
                     },
                     rawText: item.areaName,
                     elementId: `area-${item.areaId}`,
+                    formId: item.formId,
                     areaId: item.areaId,
                 });
                 addedAreas.add(item.areaId);
             }
-
-            // Search in section name
-            if (item.sectionName.toLowerCase().includes(searchLower) && !addedSections.has(item.sectionId)) {
+            if (item.sectionName.toLowerCase().includes(lower) && !addedSections.has(item.sectionId)) {
                 results.push({
                     type: "section",
                     text: item.sectionName,
                     fieldType: "penjelasan",
                     hierarchy: {
-                        type: typePrefix,
-                        typeKode,
+                        form: item.formName ?? undefined,
+                        formSlug: item.formSlug ?? undefined,
                         area: item.areaName,
                         areaKode: String(item.areaKode),
                     },
                     rawText: item.sectionName,
                     elementId: `section-${item.sectionId}`,
+                    formId: item.formId,
                     areaId: item.areaId,
                     sectionId: item.sectionId,
                 });
                 addedSections.add(item.sectionId);
             }
-
-            // Search in pertanyaan
-            if (item.questionPertanyaan.toLowerCase().includes(searchLower)) {
+            if (item.questionPertanyaan.toLowerCase().includes(lower)) {
                 results.push({
                     type: "data",
                     text: item.questionPertanyaan,
                     fieldType: "pertanyaan",
                     hierarchy: {
-                        type: typePrefix,
-                        typeKode,
+                        form: item.formName ?? undefined,
+                        formSlug: item.formSlug ?? undefined,
                         area: item.areaName,
                         areaKode: String(item.areaKode),
                         section: item.sectionName,
@@ -91,21 +80,20 @@ export const useSearch = (searchQuery: string, year: number | null) => {
                     },
                     rawText: item.questionPertanyaan,
                     elementId: `question-${item.questionId}`,
+                    formId: item.formId,
                     areaId: item.areaId,
                     sectionId: item.sectionId,
                     questionId: item.questionId,
                 });
             }
-
-            // Search in penjelasan
-            if (item.questionPenjelasan.toLowerCase().includes(searchLower)) {
+            if (item.questionPenjelasan.toLowerCase().includes(lower)) {
                 results.push({
                     type: "data",
                     text: item.questionPenjelasan,
                     fieldType: "penjelasan",
                     hierarchy: {
-                        type: typePrefix,
-                        typeKode,
+                        form: item.formName ?? undefined,
+                        formSlug: item.formSlug ?? undefined,
                         area: item.areaName,
                         areaKode: String(item.areaKode),
                         section: item.sectionName,
@@ -113,6 +101,7 @@ export const useSearch = (searchQuery: string, year: number | null) => {
                     },
                     rawText: item.questionPenjelasan,
                     elementId: `question-${item.questionId}`,
+                    formId: item.formId,
                     areaId: item.areaId,
                     sectionId: item.sectionId,
                     questionId: item.questionId,
@@ -120,63 +109,36 @@ export const useSearch = (searchQuery: string, year: number | null) => {
             }
         }
 
-        // Search in submissions (jawaban, keterangan, files)
         if (submissionsData) {
             for (const sub of submissionsData) {
-                const typePrefix = sub.areaType === "pemenuhan" ? "PEMENUHAN" : "REFORM";
-                const typeKode = sub.areaType === "pemenuhan" ? "I" : "II";
-
-                // Search in jawaban
-                if (sub.jawaban.toLowerCase().includes(searchLower)) {
-                    results.push({
-                        type: "data",
-                        text: sub.jawaban,
-                        fieldType: "jawaban",
-                        hierarchy: {
-                            type: typePrefix,
-                            typeKode,
-                            area: sub.areaName,
-                            section: sub.sectionName,
-                        },
-                        rawText: sub.jawaban,
-                        elementId: `question-${sub.questionId}`,
-                        areaId: sub.areaId,
-                        questionId: sub.questionId,
-                    });
+                for (const [, value] of Object.entries(sub.valuesByColumn ?? {})) {
+                    if (typeof value === "string" && value.toLowerCase().includes(lower)) {
+                        results.push({
+                            type: "data",
+                            text: value,
+                            fieldType: "value",
+                            hierarchy: {
+                                area: sub.areaName,
+                                section: sub.sectionName,
+                            },
+                            rawText: value,
+                            elementId: `question-${sub.questionId}`,
+                            formId: sub.formId,
+                            areaId: sub.areaId,
+                            questionId: sub.questionId,
+                        });
+                    }
                 }
-
-                // Search in keterangan
-                if (sub.keterangan.toLowerCase().includes(searchLower)) {
-                    results.push({
-                        type: "data",
-                        text: sub.keterangan,
-                        fieldType: "keterangan",
-                        hierarchy: {
-                            type: typePrefix,
-                            typeKode,
-                            area: sub.areaName,
-                            section: sub.sectionName,
-                        },
-                        rawText: sub.keterangan,
-                        elementId: `question-${sub.questionId}`,
-                        areaId: sub.areaId,
-                        questionId: sub.questionId,
-                    });
-                }
-
-                // Search in files
                 const docs = sub.documents || [];
                 for (let docIndex = 0; docIndex < docs.length; docIndex++) {
                     const doc = docs[docIndex];
-                    if (doc.fileName.toLowerCase().includes(searchLower)) {
+                    if (doc.fileName.toLowerCase().includes(lower)) {
                         const demo = isDemoMode();
                         results.push({
                             type: "data",
                             text: doc.fileName,
                             fieldType: "file",
                             hierarchy: {
-                                type: typePrefix,
-                                typeKode,
                                 area: sub.areaName,
                                 section: sub.sectionName,
                             },
@@ -184,6 +146,7 @@ export const useSearch = (searchQuery: string, year: number | null) => {
                             elementId: demo
                                 ? `file-demo-${sub.questionId}-${docIndex}`
                                 : `file-${doc.fileId}`,
+                            formId: sub.formId,
                             areaId: sub.areaId,
                             questionId: sub.questionId,
                             ...(demo ? {} : { fileId: doc.fileId }),
@@ -195,6 +158,4 @@ export const useSearch = (searchQuery: string, year: number | null) => {
 
         return results;
     }, [searchQuery, searchableData, submissionsData]);
-
-    return searchResults;
 };

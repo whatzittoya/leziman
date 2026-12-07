@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery, useMutation } from "convex/react";
-import { api } from "@/convex/_generated/api";
-import { Id, Doc } from "@/convex/_generated/dataModel";
+import { useQuery, useMutation } from "@/lib/data/hooks";
+import { api } from "@/lib/api";
+import type { Id, Doc } from "@/lib/db-types";
 import { Plus, Trash2, Edit } from "lucide-react";
 import { Breadcrumb } from "../../components/Breadcrumb";
 

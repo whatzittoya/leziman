@@ -40,3 +40,14 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+
+!.env.example
+
+# local dev file storage (used when S3 keys are not set)
+/.storage/
+
+# agent describe batches (contain document text)
+.describe/
+
+# internal: staff names, never push (public repo)
+doc/inventory/

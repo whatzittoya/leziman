@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { useMutation, useQuery } from "convex/react";
-import { api } from "@/convex/_generated/api";
+import { useState, useEffect } from "react";
+import { useMutation, useQuery } from "@/lib/data/hooks";
+import { api } from "@/lib/api";
+import type { Id } from "@/lib/db-types";
 import { Upload, CheckCircle, AlertCircle, FileText } from "lucide-react";
 import { Breadcrumb } from "../../components/Breadcrumb";
 import { Button } from "@/components/ui/button";
@@ -19,173 +20,77 @@ interface ImportResult {
   updated: number;
   created: number;
   skipped: number;
-  totalRows: number;
+  totalRows?: number;
   errors: string[];
 }
 
-export default function ImportJawabanPage() {
+export default function ImportSubmissionsPage() {
+  const forms = useQuery(api.forms.listForms);
+  const users = useQuery(api.auth.listUsers);
+  const [selectedFormId, setSelectedFormId] = useState<string | null>(null);
+  const [selectedUserId, setSelectedUserId] = useState<string>("");
+  const columns = useQuery(
+    api.forms.listColumns,
+    selectedFormId ? { formId: selectedFormId as Id<"forms"> } : "skip",
+  );
+
   const [csvFile, setCsvFile] = useState<File | null>(null);
   const [csvData, setCsvData] = useState<string>("");
-  const [previewRows, setPreviewRows] = useState<string[][]>([]);
-  const [selectedUserId, setSelectedUserId] = useState<string>("");
   const [importing, setImporting] = useState(false);
   const [progress, setProgress] = useState(0);
   const [result, setResult] = useState<ImportResult | null>(null);
   const [error, setError] = useState<string>("");
 
-  const users = useQuery(api.auth.listUsers);
-  const importJawabanCSV = useMutation(api.jawabanImport.importJawabanCSV);
+  const importSubmissionsCSV = useMutation(api.jawabanImport.importSubmissionsCSV);
+
+  useEffect(() => {
+    if (!selectedFormId && forms && forms.length > 0) {
+      setSelectedFormId(forms[0]._id);
+    }
+  }, [forms, selectedFormId]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
-    // Check if it's a CSV file
     if (!file.name.endsWith(".csv")) {
       setError("Please upload a CSV file");
       return;
     }
-
     setCsvFile(file);
     setError("");
     setResult(null);
-
     const reader = new FileReader();
-    reader.onload = (event) => {
-      const text = event.target?.result as string;
-      setCsvData(text);
-
-      // Parse CSV with proper handling of quoted multi-line fields
-      const parseCSVRows = (data: string[]): string[][] => {
-        const rows: string[][] = [];
-        const fullText = data.join("\n");
-        const fields: string[] = [];
-        let currentField = "";
-        let insideQuotes = false;
-        let i = 0;
-
-        while (i < fullText.length) {
-          const char = fullText[i];
-          const nextChar = i + 1 < fullText.length ? fullText[i + 1] : null;
-
-          if (char === '"') {
-            if (insideQuotes) {
-              if (nextChar === '"') {
-                currentField += '"';
-                i += 2;
-                continue;
-              } else {
-                insideQuotes = false;
-                i++;
-                continue;
-              }
-            } else {
-              insideQuotes = true;
-              i++;
-              continue;
-            }
-          }
-
-          if (insideQuotes) {
-            currentField += char;
-            i++;
-          } else {
-            if (char === ";") {
-              fields.push(currentField.trim());
-              currentField = "";
-              i++;
-            } else if (char === "\n" || char === "\r") {
-              if (currentField !== "" || fields.length > 0) {
-                fields.push(currentField);
-                currentField = "";
-              }
-
-              if (fields.length >= 14) {
-                const trimmedFields = fields.slice(0, 14).map((f) => f.trim());
-                rows.push(trimmedFields);
-              }
-
-              fields.splice(0, fields.length);
-
-              if (char === "\r" && nextChar === "\n") {
-                i += 2;
-              } else {
-                i++;
-              }
-            } else {
-              currentField += char;
-              i++;
-            }
-          }
-        }
-
-        if (currentField !== "" || fields.length > 0) {
-          fields.push(currentField);
-          if (fields.length >= 14) {
-            const trimmedFields = fields.slice(0, 14).map((f) => f.trim());
-            rows.push(trimmedFields);
-          }
-        }
-
-        return rows;
-      };
-
-      // Parse and preview first 5 rows
-      const lines = text.split("\n");
-      const parsedRows = parseCSVRows(lines);
-      const preview = parsedRows.slice(0, 6); // Header + 5 rows
-      setPreviewRows(preview);
-    };
+    reader.onload = (event) => setCsvData((event.target?.result as string) ?? "");
     reader.readAsText(file);
   };
 
   const handleImport = async () => {
-    if (!csvData) {
-      setError("Please select a CSV file first");
+    if (!csvData || !selectedFormId || !selectedUserId) {
+      setError("Select a form, user, and CSV file");
       return;
     }
-
-    if (!selectedUserId) {
-      setError("Please select a user");
-      return;
-    }
-
     try {
       setImporting(true);
       setProgress(0);
       setError("");
       setResult(null);
-
-      // Simulate progress
       const progressInterval = setInterval(() => {
-        setProgress((prev) => {
-          if (prev >= 90) {
-            clearInterval(progressInterval);
-            return 90;
-          }
-          return prev + 10;
-        });
+        setProgress((p) => (p >= 90 ? 90 : p + 10));
       }, 200);
 
-      // Parse CSV rows (semicolon-delimited)
-      const lines = csvData.split("\n").filter((line) => line.trim());
-
-      // Call mutation
-      const importResult = await importJawabanCSV({
+      const lines = csvData.split("\n").filter((l) => l.trim());
+      const importResult = await importSubmissionsCSV({
+        formId: selectedFormId as Id<"forms">,
+        userId: selectedUserId as Id<"users">,
         data: lines,
-        userId: selectedUserId as any, // eslint-disable-line
       });
-
       clearInterval(progressInterval);
       setProgress(100);
       setResult(importResult);
-
-      // Reset file
       setCsvFile(null);
       setCsvData("");
-      setPreviewRows([]);
-    } catch (error: unknown) {
-      setError(error instanceof Error ? error.message : "Import failed");
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Import failed");
       setProgress(0);
     } finally {
       setImporting(false);
@@ -194,183 +99,114 @@ export default function ImportJawabanPage() {
 
   return (
     <div className="space-y-6">
-      <Breadcrumb items={[{ label: "Import Jawaban CSV" }]} />
+      <Breadcrumb items={[{ label: "Import submissions" }]} />
+      <h1 className="text-2xl font-semibold text-black">Import submissions CSV</h1>
 
-      <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-semibold text-black">
-          Import Jawaban & Keterangan
-        </h1>
-      </div>
+      {forms && forms.length === 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-md p-4 text-sm text-amber-800">
+          No forms exist yet. Create one under <strong>Admin → Forms</strong> first.
+        </div>
+      )}
 
       <div className="bg-white rounded-lg shadow p-6 space-y-6">
-        <div>
-          <p className="text-sm text-gray-600 mb-4">
-            Upload a CSV file that contains jawaban and keterangan data. The CSV
-            should be semicolon-delimited with columns: Tahun, kode-type, type,
-            kode-area, area, kode-section, section, bobot, kode-pertanyaan,
-            pertanyaan, keterangan, pilihan_pertanyaan, Jawaban, Keterangan
-          </p>
+        <p className="text-sm text-gray-600">
+          CSV is semicolon-delimited. Required header columns (in order):
+          <code className="font-mono bg-gray-100 px-1 mx-1 rounded">
+            year;kode_area;kode_section;kode_question
+          </code>
+          followed by one column per form column key (must match the form&apos;s
+          configured column keys). The form&apos;s column keys are shown below.
+        </p>
 
-          <div className="space-y-4">
-            <div className="flex items-center gap-4">
-              <label
-                htmlFor="csv-upload"
-                className="flex items-center gap-2 px-4 py-2 bg-blue-500 text-white rounded-lg cursor-pointer hover:bg-blue-600 transition-colors"
-              >
-                <Upload className="w-4 h-4" />
-                Select CSV File
-              </label>
-              <input
-                id="csv-upload"
-                type="file"
-                accept=".csv"
-                onChange={handleFileChange}
-                disabled={importing}
-                className="hidden"
-              />
-              {csvFile && (
-                <span className="text-sm text-gray-600 flex items-center gap-2">
-                  <FileText className="w-4 h-4" />
-                  {csvFile.name}
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-center gap-4">
-              <label className="text-sm font-medium text-gray-700">
-                Select User:
-              </label>
-              <Select
-                value={selectedUserId}
-                onValueChange={setSelectedUserId}
-                disabled={importing}
-              >
-                <SelectTrigger className="w-64">
-                  <SelectValue placeholder="Select a user" />
-                </SelectTrigger>
-                <SelectContent>
-                  {users?.map((user) => (
-                    <SelectItem key={user._id} value={user._id}>
-                      {user.username} ({user.role})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className="text-sm font-medium text-gray-700">Form</label>
+            <Select value={selectedFormId ?? ""} onValueChange={setSelectedFormId}>
+              <SelectTrigger className="w-full">
+                <SelectValue placeholder="Select a form" />
+              </SelectTrigger>
+              <SelectContent>
+                {forms?.map((f) => (
+                  <SelectItem key={f._id} value={f._id}>
+                    {f.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
+          <div>
+            <label className="text-sm font-medium text-gray-700">User</label>
+            <Select value={selectedUserId} onValueChange={setSelectedUserId}>
+              <SelectTrigger className="w-full">
+                <SelectValue placeholder="Select a user" />
+              </SelectTrigger>
+              <SelectContent>
+                {users?.map((u) => (
+                  <SelectItem key={u._id} value={u._id}>
+                    {u.username} ({u.role})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        {columns && columns.length > 0 && (
+          <div className="bg-zinc-50 border border-zinc-200 rounded-md p-3 text-xs text-zinc-700">
+            <p className="font-medium text-zinc-800 mb-1">Column keys for this form:</p>
+            <code className="font-mono">
+              {columns.map((c) => c.key).join(";")}
+            </code>
+          </div>
+        )}
+
+        <div className="flex items-center gap-4">
+          <label
+            htmlFor="csv-upload"
+            className="flex items-center gap-2 px-4 py-2 bg-blue-500 text-white rounded-lg cursor-pointer hover:bg-blue-600"
+          >
+            <Upload className="w-4 h-4" />
+            Select CSV file
+          </label>
+          <input
+            id="csv-upload"
+            type="file"
+            accept=".csv"
+            onChange={handleFileChange}
+            disabled={importing}
+            className="hidden"
+          />
+          {csvFile && (
+            <span className="text-sm text-gray-600 flex items-center gap-2">
+              <FileText className="w-4 h-4" />
+              {csvFile.name}
+            </span>
+          )}
         </div>
 
         {error && (
           <div className="flex items-center p-3 text-sm rounded-md bg-red-50 text-red-600">
             <AlertCircle className="w-4 h-4 mr-2" />
-            <span>{error}</span>
+            {error}
           </div>
         )}
-
-        {previewRows.length > 0 && (
-          <div className="space-y-2">
-            <h3 className="text-sm font-semibold text-gray-700">
-              Preview (first 5 rows):
-            </h3>
-            <div className="overflow-x-auto border rounded-lg">
-              <table className="min-w-full divide-y divide-gray-200">
-                <thead className="bg-gray-50">
-                  <tr>
-                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">
-                      Tahun
-                    </th>
-                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">
-                      kode-type
-                    </th>
-                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">
-                      kode-area
-                    </th>
-                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">
-                      kode-section
-                    </th>
-                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">
-                      kode-pertanyaan
-                    </th>
-                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">
-                      Jawaban
-                    </th>
-                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">
-                      Keterangan
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="bg-white divide-y divide-gray-200">
-                  {previewRows.slice(1, 6).map((row, idx) => (
-                    <tr key={idx}>
-                      <td className="px-3 py-2 text-sm text-gray-900">
-                        {row[0] || ""}
-                      </td>
-                      <td className="px-3 py-2 text-sm text-gray-900">
-                        {row[1] || ""}
-                      </td>
-                      <td className="px-3 py-2 text-sm text-gray-900">
-                        {row[3] || ""}
-                      </td>
-                      <td className="px-3 py-2 text-sm text-gray-900">
-                        {row[5] || ""}
-                      </td>
-                      <td className="px-3 py-2 text-sm text-gray-900">
-                        {row[8] || ""}
-                      </td>
-                      <td className="px-3 py-2 text-sm text-gray-900 max-w-xs truncate">
-                        {row[12] || ""}
-                      </td>
-                      <td className="px-3 py-2 text-sm text-gray-900 max-w-xs truncate">
-                        {row[13] || ""}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
         {importing && (
           <div className="space-y-2">
             <Progress value={progress} className="h-2" />
-            <p className="text-sm text-center text-muted-foreground">
-              Importing... {progress}%
-            </p>
+            <p className="text-sm text-center text-muted-foreground">Importing... {progress}%</p>
           </div>
         )}
-
         {result && (
           <div className="space-y-3 p-4 bg-green-50 rounded-lg border border-green-200">
             <div className="flex items-center gap-2 text-green-700 font-semibold">
               <CheckCircle className="w-5 h-5" />
-              <span>Import completed successfully!</span>
+              <span>Import complete</span>
             </div>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
-              <div>
-                <p className="text-gray-600">Updated</p>
-                <p className="text-lg font-semibold text-gray-900">
-                  {result.updated}
-                </p>
-              </div>
-              <div>
-                <p className="text-gray-600">Created</p>
-                <p className="text-lg font-semibold text-gray-900">
-                  {result.created}
-                </p>
-              </div>
-              <div>
-                <p className="text-gray-600">Skipped</p>
-                <p className="text-lg font-semibold text-gray-900">
-                  {result.skipped}
-                </p>
-              </div>
-              <div>
-                <p className="text-gray-600">Total Rows</p>
-                <p className="text-lg font-semibold text-gray-900">
-                  {result.totalRows}
-                </p>
-              </div>
+            <div className="grid grid-cols-4 gap-4 text-sm">
+              <Stat label="Updated" value={result.updated} />
+              <Stat label="Created" value={result.created} />
+              <Stat label="Skipped" value={result.skipped} />
+              <Stat label="Total rows" value={result.totalRows ?? 0} />
             </div>
             {result.errors.length > 0 && (
               <div className="mt-4">
@@ -394,13 +230,21 @@ export default function ImportJawabanPage() {
         <div className="flex justify-end gap-2">
           <Button
             onClick={handleImport}
-            disabled={!csvData || importing || !selectedUserId}
-            className="bg-blue-500 hover:bg-blue-600"
+            disabled={!csvData || importing || !selectedUserId || !selectedFormId}
           >
             {importing ? "Importing..." : "Import CSV"}
           </Button>
         </div>
       </div>
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: number }) {
+  return (
+    <div>
+      <p className="text-gray-600">{label}</p>
+      <p className="text-lg font-semibold text-gray-900">{value}</p>
     </div>
   );
 }

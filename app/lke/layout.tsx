@@ -7,9 +7,10 @@ import { useAuth } from "../contexts/AuthContext";
 import Link from "next/link";
 import { Search } from "lucide-react";
 import { SearchDialog } from "./components/searchable";
-import { useQuery } from "convex/react";
-import { api } from "@/convex/_generated/api";
+import { useQuery } from "@/lib/data/hooks";
+import { api } from "@/lib/api";
 import { SearchResult } from "./components/searchable";
+import { BRANDING } from "@/config/branding";
 
 export default function LKELayout({ children }: { children: React.ReactNode }) {
   const { user, isLoading } = useAuth();
@@ -17,7 +18,9 @@ export default function LKELayout({ children }: { children: React.ReactNode }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
-  const latestYear = useQuery(api.lke.getLatestOpenYear);
+  // No formId at the layout level; show search against the newest year across all forms.
+  const allYears = useQuery(api.lke.getAllYears, {});
+  const latestYear = allYears && allYears.length > 0 ? allYears[0] : null;
 
   useEffect(() => {
     if (!isLoading && !user) {
@@ -64,7 +67,7 @@ export default function LKELayout({ children }: { children: React.ReactNode }) {
         <div className="w-full px-4">
           <div className="flex justify-between h-16">
             <div className="flex items-center">
-              <h1 className="text-xl font-bold text-black">LEZIMAN - LKE</h1>
+              <h1 className="text-xl font-bold text-black">{BRANDING.appName}</h1>
             </div>
             <div className="flex items-center gap-4">
               <button
@@ -77,6 +80,18 @@ export default function LKELayout({ children }: { children: React.ReactNode }) {
                   <span>⌘</span>K
                 </kbd>
               </button>
+              <Link
+                href="/library"
+                className="px-3 py-2 rounded-md text-sm font-medium text-zinc-700 hover:text-black hover:bg-zinc-100"
+              >
+                Library
+              </Link>
+              <Link
+                href="/telegram"
+                className="px-3 py-2 rounded-md text-sm font-medium text-zinc-700 hover:text-black hover:bg-zinc-100"
+              >
+                Telegram
+              </Link>
               <span className="text-sm text-zinc-700">
                 {user.username} ({user.role})
               </span>

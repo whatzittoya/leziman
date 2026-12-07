@@ -132,14 +132,14 @@ export function FileUploadInput({
       setStatus("success");
       setMessage(
         <span>
-          Dokumen berhasil diunggah! (
+          Document uploaded successfully (
           <a
             href={`https://drive.google.com/file/d/${result?.fileId}/view?usp=sharing`}
             target="_blank"
             rel="noopener noreferrer"
             className="text-blue-600 hover:underline"
           >
-            Buka Dokumen {nameFile}
+            Open {nameFile}
           </a>
           )
         </span>

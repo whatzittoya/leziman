@@ -1,10 +1,10 @@
 export interface SearchResult {
     type: "data" | "section" | "area" | "rootType";
     text: string;
-    fieldType: "pertanyaan" | "jawaban" | "keterangan" | "file" | "area" | "type" | "penjelasan";
+    fieldType: "pertanyaan" | "value" | "file" | "area" | "form" | "penjelasan";
     hierarchy: {
-        type: string;
-        typeKode: string;
+        form?: string;
+        formSlug?: string;
         area?: string;
         areaKode?: string;
         section?: string;
@@ -12,6 +12,7 @@ export interface SearchResult {
     };
     rawText: string;
     elementId: string;
+    formId?: string | null;
     areaId?: string;
     sectionId?: string;
     questionId?: string;

@@ -5,21 +5,26 @@ import {
   Plus,
   Trash2,
   Link as LinkIcon,
-  FolderOpen,
   Loader2,
   Move,
-  ArrowRight,
 } from "lucide-react";
-import { useMutation, useQuery } from "convex/react";
-import { api } from "@/convex/_generated/api";
-import { Id } from "@/convex/_generated/dataModel";
+import { useMutation } from "@/lib/data/hooks";
+import { api } from "@/lib/api";
+import type { Id } from "@/lib/db-types";
 import { useAuth } from "@/app/contexts/AuthContext";
 import { DocumentUploadDialog } from "./DocumentUploadDialog";
-import { MoveFileDialog } from "./MoveFileDialog";
+import { MoveFileDialog, QuestionLite } from "./MoveFileDialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { deleteFileFromDrive } from "@/lib/service/delete-file";
-import { generateKode, generateFolderPath } from "@/lib/utils/kode";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { generateKode } from "@/lib/utils/kode";
 import { isDemoMode, DEMO_FILE_PAGE } from "@/lib/demo";
 import {
   AlertDialog,
@@ -40,467 +45,271 @@ interface Question {
   pilihan_jawaban: string;
 }
 
+export interface FormColumn {
+  _id: string;
+  formId: string;
+  name: string;
+  key: string;
+  kind: "text" | "textarea" | "attachment" | "select";
+  options?: string;
+  required: boolean;
+  order: number;
+}
+
+interface FileEntry {
+  fileId: string;
+  fileName: string;
+  webViewLink: string;
+}
+
 interface QuestionRowProps {
   id?: string;
   question: Question;
+  formId: string;
+  formName: string;
+  formSlug: string;
   areaKode: number;
   areaName: string;
-  areaId?: string;
+  areaId: string;
   sectionKode: string;
   sectionName: string;
-  sectionId?: string;
-  type: "pemenuhan" | "reform";
+  sectionId: string;
   year: number;
-  initialSubmission?: {
-    _id: string;
-    jawaban: string;
-    keterangan: string;
-    documents: Array<{
-      fileId: string;
-      fileName: string;
-      webViewLink: string;
-    }>;
-  } | null;
-  isComparisonMode?: boolean;
-  comparisonYear?: number | null;
-  comparisonSubmission?: {
-    _id: string;
-    jawaban: string;
-    keterangan: string;
-    documents: Array<{
-      fileId: string;
-      fileName: string;
-      webViewLink: string;
-    }>;
-  } | null;
-  latestYearSubmission?: {
-    _id: string;
-    jawaban: string;
-    keterangan: string;
-    documents: Array<{
-      fileId: string;
-      fileName: string;
-      webViewLink: string;
-    }>;
-  } | null;
-  latestYear?: number | null;
-  questionFolder?: { folderId: string; webViewLink: string } | null;
+  columns: FormColumn[];
+  initialValuesByColumn: Record<string, string>;
+  initialFilesByColumn: Record<string, FileEntry[]>;
 }
 
 export function QuestionRow({
   id,
   question,
+  formId,
+  formName,
+  formSlug,
   areaKode,
   areaName,
   areaId,
   sectionKode,
   sectionName,
   sectionId,
-  type,
   year,
-  initialSubmission,
-  isComparisonMode = false,
-  comparisonYear,
-  comparisonSubmission,
-  latestYearSubmission,
-  latestYear,
-  questionFolder,
+  columns,
+  initialValuesByColumn,
+  initialFilesByColumn,
 }: QuestionRowProps) {
   const { user } = useAuth();
   const upsertSubmission = useMutation(api.lke.upsertSubmission);
+  const removeAttachment = useMutation(api.lke.removeAttachment);
 
-  // Only use query as fallback if initialSubmission not provided
-  const submission = useQuery(
-    api.lke.getSubmission,
-    initialSubmission === undefined && user
-      ? {
-          userId: user._id as Id<"users">,
-          questionId: question._id as Id<"questions">,
-          year,
-        }
-      : "skip"
-  );
-
-  // In comparison mode, use latest year for folder, otherwise use selected year
-  const folderYear = isComparisonMode && latestYear ? latestYear : year;
-
-  // Use initialSubmission if provided, otherwise use query result
-  const effectiveSubmission =
-    initialSubmission !== undefined ? initialSubmission : submission;
-
-  // Initialize state - use effective submission if available, otherwise empty
-  const initialJawaban =
-    effectiveSubmission !== undefined && effectiveSubmission !== null
-      ? effectiveSubmission.jawaban || ""
-      : "";
-  const initialKeterangan =
-    effectiveSubmission !== undefined && effectiveSubmission !== null
-      ? effectiveSubmission.keterangan || ""
-      : "";
-  const initialDocuments =
-    effectiveSubmission !== undefined && effectiveSubmission !== null
-      ? effectiveSubmission.documents || []
-      : [];
-
-  const [jawaban, setJawaban] = useState(initialJawaban);
-  const [keterangan, setKeterangan] = useState(initialKeterangan);
-  const [documents, setDocuments] = useState<
-    Array<{
-      fileId: string;
-      fileName: string;
-      parentFolderId?: string;
-      webViewLink: string;
-    }>
-  >(initialDocuments);
-  const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
-  const [moveDialogOpen, setMoveDialogOpen] = useState(false);
-  const [copyDialogOpen, setCopyDialogOpen] = useState(false);
-  const [fileToCopy, setFileToCopy] = useState<{
-    fileId: string;
-    fileName: string;
-    webViewLink: string;
-  } | null>(null);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [fileToDelete, setFileToDelete] = useState<string | null>(null);
+  const [values, setValues] = useState<Record<string, string>>(initialValuesByColumn);
+  const [filesByColumn, setFilesByColumn] = useState<Record<string, FileEntry[]>>(initialFilesByColumn);
+  const [activeUploadColumn, setActiveUploadColumn] = useState<string | null>(null);
+  const [moveDialog, setMoveDialog] = useState<{ columnId: string } | null>(null);
+  const [fileToDelete, setFileToDelete] = useState<{ columnId: string; fileId: string } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
-  const isInitialized = useRef(false);
-  const lastSyncedSubmissionId = useRef<string | null>(null);
-  const isSavingRef = useRef(false);
-  const isCopyingRef = useRef(false);
-  const isSyncingFromServerRef = useRef(false);
 
-  // Use refs to track current values for auto-save
-  const jawabanRef = useRef(jawaban);
-  const keteranganRef = useRef(keterangan);
-  const documentsRef = useRef(documents);
-
+  // Sync from server when initial data changes (year switch, save, upload elsewhere).
+  // Values and files are synced separately so an upload doesn't wipe unsaved typing.
+  const lastValuesRef = useRef<string>("");
+  const lastFilesRef = useRef<string>("");
   useEffect(() => {
-    jawabanRef.current = jawaban;
-    keteranganRef.current = keterangan;
-    documentsRef.current = documents;
-  }, [jawaban, keterangan, documents]);
-
-  useEffect(() => {
-    // Initialize when submission first loads
-    if (effectiveSubmission !== undefined && !isInitialized.current) {
-      if (effectiveSubmission) {
-        setJawaban(effectiveSubmission.jawaban || "");
-        setKeterangan(effectiveSubmission.keterangan || "");
-        setDocuments(effectiveSubmission.documents || []);
-        lastSyncedSubmissionId.current = effectiveSubmission._id;
-      } else {
-        // Submission is null, ensure state is empty
-        setJawaban("");
-        setKeterangan("");
-        setDocuments([]);
-        lastSyncedSubmissionId.current = null;
-      }
-      isInitialized.current = true;
+    const v = JSON.stringify(initialValuesByColumn);
+    if (v !== lastValuesRef.current) {
+      setValues(initialValuesByColumn);
+      lastValuesRef.current = v;
     }
-    // Update state when submission changes from server (e.g., from import or external update)
-    else if (
-      effectiveSubmission !== undefined &&
-      isInitialized.current &&
-      effectiveSubmission &&
-      !isSavingRef.current
-    ) {
-      // Check if submission changed (new submission or different submission)
-      const submissionChanged =
-        !lastSyncedSubmissionId.current ||
-        lastSyncedSubmissionId.current !== effectiveSubmission._id;
-
-      // Also check if content changed even if ID is the same (update from import)
-      const contentChanged =
-        jawabanRef.current !== (effectiveSubmission.jawaban || "") ||
-        keteranganRef.current !== (effectiveSubmission.keterangan || "") ||
-        JSON.stringify(documentsRef.current) !==
-          JSON.stringify(effectiveSubmission.documents || []);
-
-      // Sync from server if submission changed or content changed (from external update)
-      if (submissionChanged || contentChanged) {
-        // Update state to match server
-        isSyncingFromServerRef.current = true;
-        setJawaban(effectiveSubmission.jawaban || "");
-        setKeterangan(effectiveSubmission.keterangan || "");
-        setDocuments(effectiveSubmission.documents || []);
-        lastSyncedSubmissionId.current = effectiveSubmission._id;
-        // Clear the flag after a short delay to allow state updates to complete
-        setTimeout(() => {
-          isSyncingFromServerRef.current = false;
-        }, 100);
-      }
+    const f = JSON.stringify(initialFilesByColumn);
+    if (f !== lastFilesRef.current) {
+      setFilesByColumn(initialFilesByColumn);
+      lastFilesRef.current = f;
     }
-    // Handle case where submission is null (no submission exists yet)
-    else if (
-      effectiveSubmission === null &&
-      isInitialized.current &&
-      !isSavingRef.current &&
-      lastSyncedSubmissionId.current !== null
-    ) {
-      // Submission was deleted, reset to empty
-      setJawaban("");
-      setKeterangan("");
-      setDocuments([]);
-      lastSyncedSubmissionId.current = null;
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialSubmission, submission]);
+  }, [initialValuesByColumn, initialFilesByColumn]);
+
+  const kode = generateKode(formSlug, areaKode, sectionKode, question.kode);
 
   const handleSave = useCallback(async () => {
     if (!user) return;
-    // In comparison mode, save to latest year, otherwise save to selected year
-    const targetYear = isComparisonMode && latestYear ? latestYear : year;
     try {
-      isSavingRef.current = true;
-      const result = await upsertSubmission({
+      const valuePairs = columns
+        .filter((c) => c.kind !== "attachment")
+        .map((c) => ({ columnId: c._id as Id<"form_columns">, value: values[c._id] ?? "" }));
+      const attachments = columns
+        .filter((c) => c.kind === "attachment")
+        .flatMap((c) =>
+          (filesByColumn[c._id] ?? []).map((f) => ({
+            columnId: c._id as Id<"form_columns">,
+            fileId: f.fileId,
+            fileName: f.fileName,
+            webViewLink: f.webViewLink,
+          })),
+        );
+      await upsertSubmission({
         userId: user._id as Id<"users">,
         questionId: question._id as Id<"questions">,
-        year: targetYear,
-        jawaban: jawabanRef.current,
-        keterangan: keteranganRef.current,
-        documents: documentsRef.current.map(
-          ({ fileId, fileName, webViewLink }) => ({
-            fileId,
-            fileName,
-            webViewLink,
-          })
-        ),
+        year,
+        values: valuePairs,
+        attachments,
       });
-      // Update last synced ID after save
-      // The result is an ID from the submission (either existing._id or newly created)
-      if (result) {
-        // Store the submission ID - result is already an ID
-        lastSyncedSubmissionId.current = result as string;
-      }
-      // Small delay to ensure query refetch completes
-      setTimeout(() => {
-        isSavingRef.current = false;
-      }, 100);
-    } catch (error) {
-      console.error("Failed to save submission:", error);
-      isSavingRef.current = false;
+    } catch (err) {
+      console.error("Save failed:", err);
+      alert(err instanceof Error ? err.message : "Failed to save");
     }
-  }, [
-    user,
-    upsertSubmission,
-    question._id,
-    year,
-    isComparisonMode,
-    latestYear,
-  ]);
-
-  const handleAddDocument = (file: {
-    fileId: string;
-    fileName: string;
-    parentFolderId?: string;
-    webViewLink: string;
-  }) => {
-    setDocuments([...documents, file]);
-  };
-
-  const handleRemoveDocument = (fileId: string) => {
-    setFileToDelete(fileId);
-    setDeleteDialogOpen(true);
-  };
+  }, [user, upsertSubmission, columns, values, filesByColumn, question._id, year]);
 
   const confirmDelete = async () => {
-    if (fileToDelete) {
-      try {
-        setIsDeleting(true);
-        // Delete file from Google Drive
-        await deleteFileFromDrive({ fileId: fileToDelete });
-
-        // Remove from local state
-        setDocuments(documents.filter((doc) => doc.fileId !== fileToDelete));
-        setFileToDelete(null);
-        setDeleteDialogOpen(false);
-      } catch (error) {
-        console.error("Failed to delete file:", error);
-        alert(error instanceof Error ? error.message : "Failed to delete file");
-      } finally {
-        setIsDeleting(false);
-      }
+    if (!fileToDelete) return;
+    try {
+      setIsDeleting(true);
+      await removeAttachment({
+        questionId: question._id,
+        year,
+        columnId: fileToDelete.columnId,
+        fileId: fileToDelete.fileId,
+      });
+      setFilesByColumn({
+        ...filesByColumn,
+        [fileToDelete.columnId]: (filesByColumn[fileToDelete.columnId] ?? []).filter(
+          (f) => f.fileId !== fileToDelete.fileId,
+        ),
+      });
+      setFileToDelete(null);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to delete file");
+    } finally {
+      setIsDeleting(false);
     }
   };
 
-  // Auto-save removed - only save when clicking the save button
-
-  const folderPath = generateFolderPath(
-    folderYear,
-    type,
-    areaKode,
-    areaName,
-    sectionKode,
-    sectionName,
-    question.kode,
-    question.pertanyaan
-  );
-  const kode = generateKode(type, areaKode, sectionKode, question.kode);
-
-  // Determine which submission to use based on comparison mode
-  const displaySubmission =
-    isComparisonMode && latestYearSubmission
-      ? latestYearSubmission
-      : effectiveSubmission;
-
-  // In comparison mode, use latestYearSubmission for editing, otherwise use effectiveSubmission
-  const editableSubmission =
-    isComparisonMode && latestYearSubmission
-      ? latestYearSubmission
-      : effectiveSubmission;
-
-  // Update state when latestYearSubmission changes in comparison mode
-  // Skip syncing if we're currently saving or copying to avoid race conditions
-  useEffect(() => {
-    if (isComparisonMode && !isSavingRef.current && !isCopyingRef.current) {
-      if (latestYearSubmission) {
-        // Check if the submission actually changed to avoid unnecessary updates
-        const submissionChanged =
-          !lastSyncedSubmissionId.current ||
-          lastSyncedSubmissionId.current !== latestYearSubmission._id;
-
-        // Also check if content changed even if ID is the same
-        const contentChanged =
-          jawabanRef.current !== (latestYearSubmission.jawaban || "") ||
-          keteranganRef.current !== (latestYearSubmission.keterangan || "") ||
-          JSON.stringify(documentsRef.current) !==
-            JSON.stringify(latestYearSubmission.documents || []);
-
-        // Only sync if submission changed or content changed
-        if (submissionChanged || contentChanged) {
-          isSyncingFromServerRef.current = true;
-          setJawaban(latestYearSubmission.jawaban || "");
-          setKeterangan(latestYearSubmission.keterangan || "");
-          setDocuments(latestYearSubmission.documents || []);
-          lastSyncedSubmissionId.current = latestYearSubmission._id;
-          // Clear the flag after a short delay to allow state updates to complete
-          setTimeout(() => {
-            isSyncingFromServerRef.current = false;
-          }, 100);
-        }
-      } else {
-        // Only reset if we had a submission before
-        if (lastSyncedSubmissionId.current !== null) {
-          setJawaban("");
-          setKeterangan("");
-          setDocuments([]);
-          lastSyncedSubmissionId.current = null;
-        }
-      }
-    }
-  }, [isComparisonMode, latestYearSubmission]);
-
-  const handleCopyFile = (file: {
-    fileId: string;
-    fileName: string;
-    webViewLink: string;
-  }) => {
-    setFileToCopy(file);
-    setCopyDialogOpen(true);
-  };
-
-  const renderDocumentCell = (
-    docs: Array<{ fileId: string; fileName: string; webViewLink: string }>,
-    isReadOnly: boolean,
-    showCopyButton: boolean
-  ) => {
+  const renderAttachmentCell = (column: FormColumn) => {
+    const docs = filesByColumn[column._id] ?? [];
     const demo = isDemoMode();
     return (
       <div className="space-y-2">
         {docs.map((doc, index) => {
-          const fileLink = demo ? DEMO_FILE_PAGE : doc.webViewLink;
-          const fileElId = demo
-            ? `file-demo-${question._id}-${index}`
-            : `file-${doc.fileId}`;
-          const rowKey = demo
-            ? `file-demo-${question._id}-${index}`
-            : doc.fileId;
+          const link = demo ? DEMO_FILE_PAGE : doc.webViewLink;
+          const fileElId = demo ? `file-demo-${question._id}-${column._id}-${index}` : `file-${doc.fileId}`;
           return (
             <div
-              key={rowKey}
+              key={fileElId}
               id={fileElId}
-              className={`flex items-center gap-2 ${
-                isReadOnly
-                  ? "bg-zinc-300 text-zinc-700 px-2 py-1.5 rounded-lg"
-                  : "bg-green-600 text-white px-2 py-1.5 rounded-lg hover:bg-green-700 transition-colors"
-              }`}
+              className="flex items-center gap-2 bg-green-600 text-white px-2 py-1.5 rounded-lg hover:bg-green-700"
             >
               <a
-                href={fileLink}
+                href={link}
                 target={demo ? "_self" : "_blank"}
                 rel="noopener noreferrer"
-                className={`${
-                  isReadOnly
-                    ? "text-zinc-700 hover:text-zinc-900"
-                    : "text-white hover:text-green-100"
-                } text-sm flex-1`}
+                className="text-white hover:text-green-100 text-sm flex-1"
               >
                 {doc.fileName}
               </a>
-              <div className="flex items-center gap-1.5 ml-auto">
-                <button
-                  onClick={() =>
-                    window.open(fileLink, demo ? "_self" : "_blank")
-                  }
-                  className={`p-1 rounded transition-colors ${
-                    isReadOnly
-                      ? "bg-zinc-400 hover:bg-zinc-500"
-                      : "bg-green-700 hover:bg-green-800"
-                  }`}
-                  title="Open link"
-                >
-                  <LinkIcon
-                    className={`w-4 h-4 ${isReadOnly ? "text-zinc-700" : "text-white"}`}
-                  />
-                </button>
-                {showCopyButton && isReadOnly && (
-                  <button
-                    onClick={() => handleCopyFile(doc)}
-                    className="p-1 bg-blue-600 hover:bg-blue-700 rounded transition-colors"
-                    title="Copy to current year"
-                  >
-                    <ArrowRight className="w-4 h-4 text-white" />
-                  </button>
-                )}
-                {!isReadOnly && (
-                  <button
-                    onClick={() => handleRemoveDocument(doc.fileId)}
-                    className="p-1 bg-green-700 hover:bg-green-800 rounded transition-colors"
-                    title="Delete"
-                  >
-                    <Trash2 className="w-4 h-4 text-white" />
-                  </button>
-                )}
-              </div>
+              <button
+                onClick={() => window.open(link, demo ? "_self" : "_blank")}
+                className="p-1 bg-green-700 hover:bg-green-800 rounded"
+                title="Open"
+              >
+                <LinkIcon className="w-4 h-4 text-white" />
+              </button>
+              <button
+                onClick={() => setFileToDelete({ columnId: column._id, fileId: doc.fileId })}
+                className="p-1 bg-green-700 hover:bg-green-800 rounded"
+                title="Remove from this item"
+              >
+                <Trash2 className="w-4 h-4 text-white" />
+              </button>
             </div>
           );
         })}
-        {!isReadOnly && (
-          <>
-            {docs.length > 0 && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setMoveDialogOpen(true)}
-                className="w-full mb-2"
-              >
-                <Move className="w-3 h-3 mr-1" />
-                Copy Files
-              </Button>
-            )}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setUploadDialogOpen(true)}
-              className="w-full"
-            >
-              <Plus className="w-3 h-3 mr-1" />
-              Tambah
-            </Button>
-          </>
+        {docs.length > 0 && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setMoveDialog({ columnId: column._id })}
+            className="w-full"
+          >
+            <Move className="w-3 h-3 mr-1" />
+            Copy files
+          </Button>
         )}
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setActiveUploadColumn(column._id)}
+          className="w-full"
+        >
+          <Plus className="w-3 h-3 mr-1" />
+          Add file
+        </Button>
       </div>
     );
+  };
+
+  const renderTextCell = (column: FormColumn) => (
+    <Input
+      value={values[column._id] ?? ""}
+      onChange={(e) => setValues({ ...values, [column._id]: e.target.value })}
+      placeholder={column.name}
+    />
+  );
+
+  const renderTextareaCell = (column: FormColumn) => (
+    <Textarea
+      value={values[column._id] ?? ""}
+      onChange={(e) => setValues({ ...values, [column._id]: e.target.value })}
+      placeholder={column.name}
+      rows={3}
+    />
+  );
+
+  const renderSelectCell = (column: FormColumn) => {
+    const options = (column.options ?? "").split(";").map((s) => s.trim()).filter(Boolean);
+    const current = values[column._id] ?? "";
+    return (
+      <Select
+        value={current}
+        onValueChange={(v) => setValues({ ...values, [column._id]: v })}
+      >
+        <SelectTrigger>
+          <SelectValue placeholder={column.name} />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((opt) => (
+            <SelectItem key={opt} value={opt}>
+              {opt}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    );
+  };
+
+  const renderCell = (column: FormColumn) => {
+    switch (column.kind) {
+      case "text":
+        return renderTextCell(column);
+      case "textarea":
+        return renderTextareaCell(column);
+      case "select":
+        return renderSelectCell(column);
+      case "attachment":
+        return renderAttachmentCell(column);
+      default:
+        return null;
+    }
+  };
+
+  const currentQuestionLite: QuestionLite = {
+    _id: question._id,
+    kode: question.kode,
+    fullKode: kode,
+    pertanyaan: question.pertanyaan,
+    sectionId,
+    sectionName,
+    sectionKode,
+    areaId,
+    areaName,
+    areaKode,
+    formId,
+    formSlug,
   };
 
   return (
@@ -508,266 +317,72 @@ export function QuestionRow({
       <td className="p-4 sticky left-0 bg-white z-10 min-w-[250px] border-r border-zinc-200 align-top">
         <div className="flex items-start gap-2">
           <p className="font-medium text-black flex-1">
-            <span className="text-blue-600 font-semibold mr-2">
-              {question.kode}
-            </span>
+            <span className="text-blue-600 font-semibold mr-2">{question.kode}</span>
             {question.pertanyaan}
           </p>
-          {(questionFolder?.webViewLink || isDemoMode()) && (
-            <a
-              href={
-                isDemoMode()
-                  ? DEMO_FILE_PAGE
-                  : (questionFolder?.webViewLink ?? "#")
-              }
-              target={isDemoMode() ? "_self" : "_blank"}
-              rel="noopener noreferrer"
-              className="text-blue-600 hover:text-blue-800 mt-1 shrink-0"
-              title="Open folder"
-            >
-              <FolderOpen className="w-4 h-4" />
-            </a>
-          )}
         </div>
       </td>
-      <td className="p-4 min-w-[400px] align-top">
-        <div className="text-sm text-zinc-600 whitespace-pre-line">
-          {question.penjelasan}
-        </div>
+      <td className="p-4 min-w-[300px] align-top">
+        <div className="text-sm text-zinc-600 whitespace-pre-line">{question.penjelasan}</div>
       </td>
-      {isComparisonMode ? (
-        <>
-          {/* Comparison Year Jawaban */}
-          <td className="p-4 min-w-[200px] align-top">
-            <Textarea
-              value={comparisonSubmission?.jawaban || ""}
-              onChange={() => {}}
-              placeholder="No answer"
-              disabled
-              rows={3}
-              className="bg-zinc-100"
-            />
-          </td>
-          {/* Current Year Jawaban */}
-          <td className="p-4 min-w-[200px] align-top">
-            <Textarea
-              value={jawaban}
-              onChange={(e) => setJawaban(e.target.value)}
-              placeholder="Enter answer"
-              rows={3}
-            />
-          </td>
-          {/* Comparison Year Documents */}
-          <td className="p-2 min-w-[400px] align-top">
-            {renderDocumentCell(
-              comparisonSubmission?.documents || [],
-              true,
-              true
-            )}
-          </td>
-          {/* Current Year Documents */}
-          <td className="p-2 min-w-[400px] align-top">
-            {renderDocumentCell(documents, false, false)}
-          </td>
-          {/* Comparison Year Keterangan */}
-          <td className="p-4 min-w-[500px] align-top">
-            <Textarea
-              value={comparisonSubmission?.keterangan || ""}
-              onChange={() => {}}
-              placeholder="No remarks"
-              disabled
-              rows={3}
-              className="bg-zinc-100"
-            />
-          </td>
-          {/* Current Year Keterangan */}
-          <td className="p-4 min-w-[500px] align-top">
-            <div className="space-y-2">
-              <Textarea
-                value={keterangan}
-                onChange={(e) => setKeterangan(e.target.value)}
-                placeholder="Enter remarks"
-                rows={3}
-              />
-              <Button size="sm" onClick={handleSave}>
-                Simpan
-              </Button>
-            </div>
-          </td>
-        </>
-      ) : (
-        <>
-          <td className="p-4 min-w-[200px] align-top">
-            <Textarea
-              value={jawaban}
-              onChange={(e) => setJawaban(e.target.value)}
-              placeholder="Enter answer"
-              rows={3}
-            />
-          </td>
-          <td className="p-2 min-w-[400px] align-top">
-            {renderDocumentCell(documents, false, false)}
-          </td>
-          <td className="p-4 min-w-[500px] align-top">
-            <div className="space-y-2">
-              <Textarea
-                value={keterangan}
-                onChange={(e) => setKeterangan(e.target.value)}
-                placeholder="Enter remarks"
-                rows={3}
-              />
-              <Button size="sm" onClick={handleSave}>
-                Simpan
-              </Button>
-            </div>
-          </td>
-        </>
+      {columns.map((column) => (
+        <td key={column._id} className="p-3 min-w-[250px] align-top">
+          {renderCell(column)}
+        </td>
+      ))}
+      <td className="p-3 align-top">
+        <Button size="sm" onClick={handleSave}>
+          Save
+        </Button>
+      </td>
+
+      {activeUploadColumn && (
+        <DocumentUploadDialog
+          open={activeUploadColumn !== null}
+          onOpenChange={(open) => !open && setActiveUploadColumn(null)}
+          onUploadSuccess={(file) => {
+            const colId = activeUploadColumn;
+            setFilesByColumn({
+              ...filesByColumn,
+              [colId]: [...(filesByColumn[colId] ?? []), file],
+            });
+            setActiveUploadColumn(null);
+          }}
+          defaultFilename={kode}
+          year={year}
+          questionId={question._id}
+          columnId={activeUploadColumn}
+        />
       )}
 
-      <DocumentUploadDialog
-        open={uploadDialogOpen}
-        onOpenChange={setUploadDialogOpen}
-        onUploadSuccess={handleAddDocument}
-        folderPath={folderPath}
-        defaultFilename={kode}
-        year={folderYear}
-        type={type}
-        areaId={areaId}
-        sectionId={sectionId}
-        questionId={question._id}
-      />
-
-      <MoveFileDialog
-        open={moveDialogOpen}
-        onOpenChange={setMoveDialogOpen}
-        files={documents}
-        currentQuestion={
-          areaId && sectionId
-            ? {
-                _id: question._id,
-                kode: question.kode,
-                fullKode: kode,
-                pertanyaan: question.pertanyaan,
-                sectionId,
-                sectionName,
-                sectionKode,
-                areaId,
-                areaName,
-                areaKode,
-                type,
-              }
-            : null
-        }
-        year={year}
-        userId={user?._id as string}
-        onMoveSuccess={() => {
-          // Refresh submission to get updated files after copying
-          // The submission query will automatically update
-        }}
-      />
-
-      {/* Copy Dialog for comparison year files */}
-      {fileToCopy && latestYear && (
+      {moveDialog && (
         <MoveFileDialog
-          open={copyDialogOpen}
-          onOpenChange={(open) => {
-            setCopyDialogOpen(open);
-            if (!open) {
-              setFileToCopy(null);
-            }
-          }}
-          files={[fileToCopy]}
-          currentQuestion={
-            areaId && sectionId
-              ? {
-                  _id: question._id,
-                  kode: question.kode,
-                  fullKode: kode,
-                  pertanyaan: question.pertanyaan,
-                  sectionId,
-                  sectionName,
-                  sectionKode,
-                  areaId,
-                  areaName,
-                  areaKode,
-                  type,
-                }
-              : null
-          }
-          year={latestYear}
-          userId={user?._id as string}
-          predestinedTarget={
-            areaId && sectionId
-              ? {
-                  _id: question._id,
-                  kode: question.kode,
-                  fullKode: kode,
-                  pertanyaan: question.pertanyaan,
-                  sectionId,
-                  sectionName,
-                  sectionKode,
-                  areaId,
-                  areaName,
-                  areaKode,
-                  type,
-                }
-              : null
-          }
-          onMoveSuccess={() => {
-            // Set copying flag to prevent sync during copy operation
-            isCopyingRef.current = true;
-            setCopyDialogOpen(false);
-            setFileToCopy(null);
-
-            // Wait a bit for the server to update, then allow syncing again
-            setTimeout(() => {
-              isCopyingRef.current = false;
-            }, 2000); // Give server time to update and query to refetch
-          }}
+          open={moveDialog !== null}
+          onOpenChange={(open) => !open && setMoveDialog(null)}
+          files={filesByColumn[moveDialog.columnId] ?? []}
+          currentQuestion={currentQuestionLite}
+          year={year}
+          userId={user?._id ?? ""}
+          targetColumnId={moveDialog.columnId}
+          onMoveSuccess={() => setMoveDialog(null)}
         />
       )}
 
       <AlertDialog
-        open={deleteDialogOpen}
+        open={fileToDelete !== null}
         onOpenChange={(open) => {
-          if (!isDeleting) {
-            setDeleteDialogOpen(open);
-            if (!open) {
-              setFileToDelete(null);
-            }
-          }
+          if (!isDeleting && !open) setFileToDelete(null);
         }}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Document</AlertDialogTitle>
+            <AlertDialogTitle>Remove document</AlertDialogTitle>
             <AlertDialogDescription>
-              {fileToDelete && (
-                <>
-                  Are you sure you want to delete{" "}
-                  <strong>
-                    {
-                      documents.find((doc) => doc.fileId === fileToDelete)
-                        ?.fileName
-                    }
-                  </strong>
-                  ? This action cannot be undone.
-                </>
-              )}
+              Remove this file from this item? The file stays in the library and in any other items that use it.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel
-              onClick={() => {
-                if (!isDeleting) {
-                  setDeleteDialogOpen(false);
-                  setFileToDelete(null);
-                }
-              }}
-              disabled={isDeleting}
-            >
-              Cancel
-            </AlertDialogCancel>
+            <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={confirmDelete}
               className="bg-red-600 hover:bg-red-700"
@@ -776,10 +391,10 @@ export function QuestionRow({
               {isDeleting ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Deleting...
+                  Removing...
                 </>
               ) : (
-                "Delete"
+                "Remove"
               )}
             </AlertDialogAction>
           </AlertDialogFooter>

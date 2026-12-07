@@ -9,7 +9,12 @@ export function ImpersonationBanner() {
   //   useImpersonation();
   const isImpersonated = false;
   const stopImpersonation = () => {};
-  const getImpersonationWarning = () => ({ user: "", original: "" });
+  const getImpersonationWarning = (): {
+    user: string;
+    original: string;
+    title?: string;
+    message?: string;
+  } => ({ user: "", original: "" });
 
   if (!isImpersonated) {
     return null;
@@ -24,10 +29,10 @@ export function ImpersonationBanner() {
           <AlertTriangle className="w-4 h-4 text-yellow-600 flex-shrink-0" />
           <div className="min-w-0 flex-1">
             <p className="text-xs font-medium text-yellow-800 truncate">
-              {warning?.title}
+              {warning?.title ?? "Impersonating"}
             </p>
             <p className="text-xs text-yellow-700 truncate">
-              {warning?.message}
+              {warning?.message ?? `${warning.user} (was ${warning.original})`}
             </p>
           </div>
 

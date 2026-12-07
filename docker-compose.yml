@@ -1,0 +1,17 @@
+# Services for the UNRI VPS. Locally we use Homebrew postgresql@17 instead.
+#   docker compose --env-file .env.production up -d postgres
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: leziman
+      POSTGRES_USER: ${POSTGRES_USER:-leziman}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+
+volumes:
+  pg_data:

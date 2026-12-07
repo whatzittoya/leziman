@@ -1,28 +1,47 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-  --primary: #171717;
+  /* LEZIMAN design tokens — Google Drive-like: cool light background, white rounded panels */
+  --background: #f8fafd;
+  --foreground: #1f1f1f;
+  --surface: #ffffff;
+  --muted: #444746;          /* 9:1 on white */
+  --subtle: #5f6368;         /* 6.3:1 on white, 6:1 on background */
+  --primary: #0b57d0;        /* 6.6:1 on white */
   --primary-foreground: #ffffff;
-  --secondary: #f4f4f5;
-  --secondary-foreground: #171717;
-  --accent: #f4f4f5;
-  --accent-foreground: #171717;
-  --destructive: #ef4444;
+  --primary-soft: #d3e3fd;
+  --secondary: #e9eef6;      /* search pill, selection toolbar */
+  --secondary-foreground: #1f1f1f;
+  --accent: #c2e7ff;         /* selected rows / active nav */
+  --accent-foreground: #001d35;
+  --hover: #f0f4f9;          /* row and nav hover */
+  --destructive: #b3261e;
   --destructive-foreground: #ffffff;
-  --border: #e4e4e7;
-  --input: #e4e4e7;
-  --ring: #171717;
+  --border: #e3e3e3;
+  --input: #c4c7c5;
+  --ring: #0b57d0;
   --card: #ffffff;
-  --card-foreground: #171717;
+  --card-foreground: #1f1f1f;
+  --rail: #1f1f1f;
+  --highlight: #fde68a;
+  /* Tag categories (bg / fg pairs, all ≥ 4.5:1) */
+  --tag-doctype-bg: #dbeafe;  --tag-doctype-fg: #1e3a8a;
+  --tag-unit-bg: #ccfbf1;     --tag-unit-fg: #134e4a;
+  --tag-year-bg: #eef0f3;     --tag-year-fg: #3c4043;
+  --tag-topic-bg: #ede9fe;    --tag-topic-fg: #4c1d95;
+  --tag-person-bg: #fce7f3;   --tag-person-fg: #831843;
+  --radius: 12px;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-accent: var(--accent);
@@ -34,12 +53,15 @@
   --color-ring: var(--ring);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-rail: var(--rail);
+  --color-highlight: var(--highlight);
+  --color-hover: var(--hover);
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-inter), system-ui, sans-serif;
 }

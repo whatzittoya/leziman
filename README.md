@@ -1,51 +1,76 @@
-This is a [Next.js](https://nextjs.org) project with [Convex](https://convex.dev) database.
+# Configurable Form & Document Platform
+
+Built with [Next.js](https://nextjs.org) and [Convex](https://convex.dev). The default branding is **LEZIMAN** — edit `config/branding.ts` to rebrand.
+
+## Concept
+
+Each deployment hosts an arbitrary number of **forms**. A form is a tab in the user view, with:
+- a custom hierarchy of Areas → Sections → Indicators (labels per form)
+- a custom column list (text, textarea, select, attachment)
+- its own year cycles (`lke_years` scoped per form)
+- automatic Google Drive folder structure for any attachment column
+
+Admins build forms entirely through the UI under **Admin → Forms** — no code changes required to add a new use case (integrity zone reviews, SAKIP, audits, document archives, etc.).
 
 ## Getting Started
 
-### 1. Set up Convex
-
-First, start the Convex development server:
+### 1. Start Convex
 
 ```bash
 npm run convex
 ```
 
-This will:
-- Prompt you to sign in to Convex (or create an account if you don't have one)
-- Configure your project
-- Create a `.env.local` file with your `CONVEX_URL`
-- Watch and deploy your Convex backend
+Signs you in, configures the project, writes `CONVEX_URL` to `.env.local`, and starts watching the backend.
 
-### 2. Run the Next.js dev server
+### 2. Start Next.js
 
-In a new terminal, run:
+In another terminal:
 
 ```bash
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-### Project Structure
+### 3. Bootstrap
 
-- `convex/schema.ts` - Define your database schema
-- `convex/queries.ts` - Database queries
-- `convex/mutations.ts` - Database mutations
-- `app/page.tsx` - Example page using Convex queries and mutations
+1. Sign up the first admin user via `/login`.
+2. Go to **Admin → Forms** and click **Seed default** (or **Add Form**).
+3. Open the form to define your columns and labels.
+4. Add **Areas → Sections → Indicators** via the admin pages.
+5. Open the user view at **/lke** to start filling in submissions.
 
-The example shows a simple message board with real-time updates powered by Convex.
+## Environment Variables
+
+`/.env.local`:
+
+| Var | Purpose |
+| --- | --- |
+| `CONVEX_URL`, `NEXT_PUBLIC_CONVEX_URL` | Convex deployment (auto-written by `npm run convex`) |
+| `GOOGLE_SVC` | Base64-encoded service-account credentials |
+| `NEXT_PUBLIC_SHARED_DRIVE_ID` | Drive folder ID where the form hierarchy is rooted |
+| `NEXT_PUBLIC_DEMO_MODE` | Set to `true` to redirect Drive links to `/demo` |
+
+## Resetting Data
+
+Dev environments often start with stale ZI-shaped data. **Admin → Forms → Reset everything** wipes all forms, areas, sections, indicators, submissions, files, folders, years, then re-seeds a single default form. Users are preserved.
+
+## Project Structure
+
+- `convex/schema.ts` – database schema (forms, form_columns, submission_values, hierarchy)
+- `convex/forms.ts` – form + column CRUD
+- `convex/lke.ts` – year cycles, hierarchy queries, submission upsert, folder + file copy
+- `convex/seed.ts` – wipe + seed mutations
+- `app/admin/forms` – admin forms UI
+- `app/lke` – user view with dynamic columns
+- `lib/google` – Drive API wrappers
+- `lib/service` – server actions for upload / copy / delete that thread Drive + Convex
 
 ## Learn More
 
-To learn more about Next.js, take a look at the following resources:
+- [Next.js documentation](https://nextjs.org/docs)
+- [Convex documentation](https://docs.convex.dev)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Deploy
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Deploys cleanly on Vercel; configure the env vars above before first build.

@@ -1,0 +1,772 @@
+{
+  "app": {
+    "name": "LEZIMAN",
+    "description": "Lembar Kerja Evaluasi Zona Integritas Mandiri - Integrity zone self-assessment web application",
+    "baseUrl": "http://localhost:3000",
+    "loginUrl": "/login",
+    "version": "1.0"
+  },
+  "testAccounts": {
+    "admin": {
+      "username": "whosendall@gmail.com",
+      "password": "admin123",
+      "role": "admin",
+      "category": "Administrator"
+    }
+  },
+  "searchSequences": [
+    {
+      "id": "search-indicator",
+      "name": "Search by indicator",
+      "description": "Open global search (Search button or Cmd+K), type indicator keyword (question/section text), select result to navigate to that question row. Row is highlighted with blue ring.",
+      "keywordExample": "transformasi",
+      "stepsSummary": "Click Search → fill search with keyword → wait for results (cmdk-item) → click first result → wait for row highlight (ring-4)",
+      "featureIds": ["copy-file", "search-indicator-and-file"],
+      "stepIndices": [2, 3, 4, 5, 6, 7, 8]
+    },
+    {
+      "id": "search-file",
+      "name": "Search by file name",
+      "description": "Open global search, type file name or part of it, select result to navigate to the row containing that file. Same dialog as indicator search; results can be indicators or files.",
+      "keywordExample": "fisip",
+      "stepsSummary": "Click Search → fill search with file name → wait for results → click first result → wait for row highlight",
+      "featureIds": ["search-indicator-and-file"],
+      "stepIndices": [9, 10, 11, 12, 13, 14]
+    }
+  ],
+  "features": [
+    {
+      "id": "login",
+      "name": "Login",
+      "description": "Login to the LEZIMAN application with username and password",
+      "url": "/login",
+      "navigation": "Direct URL access",
+      "role": "public",
+      "steps": [
+        {
+          "step": 1,
+          "action": "navigate",
+          "target": "Login page",
+          "url": "/login",
+          "description": "Navigate to login page",
+          "screenshot": true,
+          "screenshotDescription": "Login page with username and password form"
+        },
+        {
+          "step": 2,
+          "action": "fill_field",
+          "target": "Username input",
+          "xpath": "//input[@placeholder='Enter your username']",
+          "value": "whosendall@gmail.com",
+          "description": "Enter username"
+        },
+        {
+          "step": 3,
+          "action": "fill_field",
+          "target": "Password input",
+          "xpath": "//input[@type='password']",
+          "value": "admin123",
+          "description": "Enter password",
+          "screenshot": true,
+          "screenshotDescription": "Login form with credentials filled"
+        },
+        {
+          "step": 4,
+          "action": "click",
+          "target": "Sign In button",
+          "xpath": "//button[@type='submit']",
+          "description": "Click sign in button"
+        },
+        {
+          "step": 5,
+          "action": "wait",
+          "target": "LKE page header",
+          "xpath": "//h1[contains(., 'Lembar Kerja Evaluasi')]",
+          "timeout": 10000,
+          "description": "Wait for LKE page to load after login",
+          "screenshot": true,
+          "screenshotDescription": "LKE dashboard after successful login"
+        }
+      ],
+      "fields": [
+        {
+          "name": "username",
+          "label": "Username",
+          "xpath": "//input[@placeholder='Enter your username']",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "password",
+          "label": "Password",
+          "xpath": "//input[@type='password']",
+          "type": "password",
+          "required": true
+        }
+      ],
+      "modals": [],
+      "expectedOutcome": "User is logged in and redirected to LKE page"
+    },
+    {
+      "id": "go-to-lke",
+      "name": "Go to LKE Page",
+      "description": "Navigate to the LKE assessment page and view the data table",
+      "url": "/lke",
+      "navigation": "After login or via navbar",
+      "role": "admin",
+      "steps": [
+        {
+          "step": 1,
+          "action": "navigate",
+          "target": "LKE page",
+          "url": "/lke",
+          "description": "Navigate to LKE assessment page",
+          "screenshot": true,
+          "screenshotDescription": "LKE page with assessment type tabs (PEMENUHAN and REFORM)"
+        },
+        {
+          "step": 2,
+          "action": "wait",
+          "target": "Tab list",
+          "xpath": "//div[@role='tablist']",
+          "timeout": 5000,
+          "description": "Wait for tab list to load"
+        },
+        {
+          "step": 3,
+          "action": "click",
+          "target": "PEMENUHAN tab",
+          "xpath": "//button[@role='tab'][contains(., 'PEMENUHAN')]",
+          "description": "Click on PEMENUHAN tab"
+        },
+        {
+          "step": 4,
+          "action": "wait",
+          "target": "Assessment table",
+          "xpath": "//table",
+          "timeout": 5000,
+          "description": "Wait for assessment table to load",
+          "screenshot": true,
+          "screenshotDescription": "Assessment table with questions showing Pertanyaan, Penjelasan, Jawaban, Dokumen, and Keterangan columns"
+        },
+        {
+          "step": 5,
+          "action": "scroll",
+          "target": "Question row",
+          "xpath": "(//tr[contains(@id, 'question-')])[1]",
+          "description": "Scroll to first question row",
+          "screenshot": true,
+          "screenshotDescription": "Question row detail showing form fields for jawaban, file upload, and keterangan"
+        }
+      ],
+      "fields": [],
+      "modals": [],
+      "expectedOutcome": "LKE assessment page is displayed with questions table"
+    },
+    {
+      "id": "upload-file",
+      "name": "Upload File Dialog",
+      "description": "Open the file upload dialog to upload supporting documents (dialog only)",
+      "url": "/lke",
+      "navigation": "LKE page → Question row → Tambah button",
+      "role": "admin",
+      "steps": [
+        {
+          "step": 1,
+          "action": "navigate",
+          "target": "LKE page",
+          "url": "/lke",
+          "description": "Navigate to LKE assessment page"
+        },
+        {
+          "step": 2,
+          "action": "wait",
+          "target": "Assessment table",
+          "xpath": "//table",
+          "timeout": 5000,
+          "description": "Wait for assessment table to load",
+          "screenshot": true,
+          "screenshotDescription": "LKE assessment table with Tambah buttons visible"
+        },
+        {
+          "step": 3,
+          "action": "scroll",
+          "target": "First Tambah button",
+          "xpath": "(//button[contains(., 'Tambah')])[1]",
+          "description": "Scroll to first Tambah button"
+        },
+        {
+          "step": 4,
+          "action": "click",
+          "target": "Tambah button",
+          "xpath": "(//button[contains(., 'Tambah')])[1]",
+          "description": "Click Tambah button to open upload dialog"
+        },
+        {
+          "step": 5,
+          "action": "wait",
+          "target": "Upload dialog",
+          "xpath": "//div[@role='dialog']",
+          "timeout": 3000,
+          "description": "Wait for upload dialog to open",
+          "screenshot": true,
+          "screenshotDescription": "Upload Document dialog with file name input and drag-drop area for DOC/PDF files"
+        },
+        {
+          "step": 6,
+          "action": "click",
+          "target": "Cancel button",
+          "xpath": "//div[@role='dialog']//button[contains(., 'Cancel')]",
+          "description": "Close the upload dialog"
+        }
+      ],
+      "fields": [
+        {
+          "name": "filename",
+          "label": "File Name",
+          "xpath": "//div[@role='dialog']//input",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "file",
+          "label": "File Upload",
+          "xpath": "//input[@type='file']",
+          "type": "file",
+          "required": true
+        }
+      ],
+      "modals": [
+        {
+          "name": "Upload Document Modal",
+          "trigger": "Click Tambah button",
+          "xpath": "//div[@role='dialog']",
+          "fields": ["filename", "file"]
+        }
+      ],
+      "expectedOutcome": "Upload dialog is displayed with file input area"
+    },
+    {
+      "id": "copy-file",
+      "name": "Copy File",
+      "description": "Search for transformasi and copy the first file to another question",
+      "url": "/lke",
+      "navigation": "LKE page → Search (Cmd+K) → Search transformasi → Copy Files",
+      "role": "admin",
+      "steps": [
+        {
+          "step": 1,
+          "action": "navigate",
+          "target": "LKE page",
+          "url": "/lke",
+          "description": "Navigate to LKE assessment page"
+        },
+        {
+          "step": 2,
+          "action": "wait",
+          "target": "Search button",
+          "xpath": "//button[contains(., 'Search')]",
+          "timeout": 5000,
+          "description": "Wait for search button to appear",
+          "searchType": "indicator",
+          "screenshot": true,
+          "screenshotDescription": "LKE page header with Search button visible"
+        },
+        {
+          "step": 3,
+          "action": "click",
+          "target": "Search button",
+          "xpath": "//button[contains(., 'Search')]",
+          "description": "Click search button to open search dialog",
+          "searchType": "indicator"
+        },
+        {
+          "step": 4,
+          "action": "wait",
+          "target": "Search dialog",
+          "xpath": "//div[@role='dialog']//input[@placeholder='Search...']",
+          "timeout": 3000,
+          "description": "Wait for search dialog to open",
+          "searchType": "indicator",
+          "screenshot": true,
+          "screenshotDescription": "Search dialog with empty input field ready for search"
+        },
+        {
+          "step": 5,
+          "action": "fill_field",
+          "target": "Search input",
+          "xpath": "//div[@role='dialog']//input[@placeholder='Search...']",
+          "value": "transformasi",
+          "description": "Type transformasi in search field",
+          "searchType": "indicator"
+        },
+        {
+          "step": 6,
+          "action": "wait",
+          "target": "Search results",
+          "xpath": "//div[@cmdk-item]",
+          "timeout": 3000,
+          "description": "Wait for search results to appear",
+          "searchType": "indicator",
+          "screenshot": true,
+          "screenshotDescription": "Search results showing transformasi matches with area/section info"
+        },
+        {
+          "step": 7,
+          "action": "click",
+          "target": "First search result",
+          "xpath": "(//div[@cmdk-item])[1]",
+          "description": "Click first search result",
+          "searchType": "indicator"
+        },
+        {
+          "step": 8,
+          "action": "wait",
+          "target": "Question row highlighted",
+          "xpath": "//tr[contains(@class, 'ring-4')]",
+          "timeout": 3000,
+          "description": "Wait for question row to be highlighted",
+          "searchType": "indicator",
+          "screenshot": true,
+          "screenshotDescription": "Question row highlighted with blue ring after search navigation"
+        },
+        {
+          "step": 9,
+          "action": "scroll",
+          "target": "Copy Files button",
+          "xpath": "//button[contains(., 'Copy Files')]",
+          "description": "Scroll to Copy Files button"
+        },
+        {
+          "step": 10,
+          "action": "click",
+          "target": "Copy Files button",
+          "xpath": "(//button[contains(., 'Copy Files')])[1]",
+          "description": "Click Copy Files button"
+        },
+        {
+          "step": 11,
+          "action": "wait",
+          "target": "Copy Files dialog",
+          "xpath": "//div[@role='dialog'][.//h2[contains(., 'Copy Files')]]",
+          "timeout": 3000,
+          "description": "Wait for Copy Files dialog to open",
+          "screenshot": true,
+          "screenshotDescription": "Copy Files dialog with two columns: Available Files (left) and Files to Copy (right)"
+        },
+        {
+          "step": 12,
+          "action": "click",
+          "target": "Cancel button",
+          "xpath": "//div[@role='dialog']//button[contains(., 'Cancel')]",
+          "description": "Close the Copy Files dialog"
+        }
+      ],
+      "fields": [],
+      "modals": [
+        {
+          "name": "Search Dialog",
+          "trigger": "Click Search button or Cmd+K",
+          "xpath": "//div[@role='dialog']//input[@placeholder='Search...']",
+          "fields": []
+        },
+        {
+          "name": "Copy Files Modal",
+          "trigger": "Click Copy Files button",
+          "xpath": "//div[@role='dialog'][.//h2[contains(., 'Copy Files')]]",
+          "fields": []
+        }
+      ],
+      "expectedOutcome": "Copy Files dialog is displayed with available files list"
+    },
+    {
+      "id": "search-indicator-and-file",
+      "name": "Search Indicator and File",
+      "description": "Search for indicator using 'transformasi' then search for file named 'fisip'",
+      "url": "/lke",
+      "navigation": "LKE page → Search (Cmd+K) → Search transformasi → Navigate → Search fisip",
+      "role": "admin",
+      "steps": [
+        {
+          "step": 1,
+          "action": "navigate",
+          "target": "LKE page",
+          "url": "/lke",
+          "description": "Navigate to LKE assessment page"
+        },
+        {
+          "step": 2,
+          "action": "wait",
+          "target": "Search button",
+          "xpath": "//button[contains(., 'Search')]",
+          "timeout": 5000,
+          "description": "Wait for search button to appear",
+          "searchType": "indicator",
+          "screenshot": true,
+          "screenshotDescription": "LKE page with Search button in the header"
+        },
+        {
+          "step": 3,
+          "action": "click",
+          "target": "Search button",
+          "xpath": "//button[contains(., 'Search')]",
+          "description": "Click search button to open search dialog",
+          "searchType": "indicator"
+        },
+        {
+          "step": 4,
+          "action": "wait",
+          "target": "Search dialog",
+          "xpath": "//div[@role='dialog']//input[@placeholder='Search...']",
+          "timeout": 3000,
+          "description": "Wait for search dialog to open",
+          "searchType": "indicator"
+        },
+        {
+          "step": 5,
+          "action": "fill_field",
+          "target": "Search input",
+          "xpath": "//div[@role='dialog']//input[@placeholder='Search...']",
+          "value": "transformasi",
+          "description": "Type transformasi in search field",
+          "searchType": "indicator"
+        },
+        {
+          "step": 6,
+          "action": "wait",
+          "target": "Search results for transformasi",
+          "xpath": "//div[@cmdk-item]",
+          "timeout": 3000,
+          "description": "Wait for transformasi search results to appear",
+          "searchType": "indicator",
+          "screenshot": true,
+          "screenshotDescription": "Search results showing indicators matching 'transformasi'"
+        },
+        {
+          "step": 7,
+          "action": "click",
+          "target": "First search result",
+          "xpath": "(//div[@cmdk-item])[1]",
+          "description": "Click first transformasi search result to navigate",
+          "searchType": "indicator"
+        },
+        {
+          "step": 8,
+          "action": "wait",
+          "target": "Question row highlighted",
+          "xpath": "//tr[contains(@class, 'ring-4')]",
+          "timeout": 3000,
+          "description": "Wait for question row to be highlighted",
+          "searchType": "indicator",
+          "screenshot": true,
+          "screenshotDescription": "Transformasi indicator row highlighted with blue ring"
+        },
+        {
+          "step": 9,
+          "action": "click",
+          "target": "Search button",
+          "xpath": "//button[contains(., 'Search')]",
+          "description": "Click search button again to search for file",
+          "searchType": "file"
+        },
+        {
+          "step": 10,
+          "action": "wait",
+          "target": "Search dialog",
+          "xpath": "//div[@role='dialog']//input[@placeholder='Search...']",
+          "timeout": 3000,
+          "description": "Wait for search dialog to open again",
+          "searchType": "file"
+        },
+        {
+          "step": 11,
+          "action": "fill_field",
+          "target": "Search input",
+          "xpath": "//div[@role='dialog']//input[@placeholder='Search...']",
+          "value": "fisip",
+          "description": "Type fisip in search field to find files",
+          "searchType": "file"
+        },
+        {
+          "step": 12,
+          "action": "wait",
+          "target": "Search results for fisip",
+          "xpath": "//div[@cmdk-item]",
+          "timeout": 3000,
+          "description": "Wait for fisip search results to appear",
+          "searchType": "file",
+          "screenshot": true,
+          "screenshotDescription": "Search results showing items matching 'fisip'"
+        },
+        {
+          "step": 13,
+          "action": "click",
+          "target": "First fisip result",
+          "xpath": "(//div[@cmdk-item])[1]",
+          "description": "Click first fisip search result",
+          "searchType": "file"
+        },
+        {
+          "step": 14,
+          "action": "wait",
+          "target": "Fisip row highlighted",
+          "xpath": "//tr[contains(@class, 'ring-4')]",
+          "timeout": 3000,
+          "description": "Wait for fisip row to be highlighted",
+          "searchType": "file",
+          "screenshot": true,
+          "screenshotDescription": "Question/file row containing 'fisip' highlighted after search navigation"
+        }
+      ],
+      "fields": [],
+      "modals": [
+        {
+          "name": "Search Dialog",
+          "trigger": "Click Search button or Cmd+K",
+          "xpath": "//div[@role='dialog']//input[@placeholder='Search...']",
+          "fields": []
+        }
+      ],
+      "expectedOutcome": "Successfully navigated to transformasi indicator and then found fisip file"
+    },
+    {
+      "id": "delete-file",
+      "name": "Delete File",
+      "description": "Delete a supporting document from a question",
+      "url": "/lke",
+      "navigation": "LKE page → Question row with document → Delete button",
+      "role": "admin",
+      "steps": [
+        {
+          "step": 1,
+          "action": "navigate",
+          "target": "LKE page",
+          "url": "/lke",
+          "description": "Navigate to LKE assessment page"
+        },
+        {
+          "step": 2,
+          "action": "wait",
+          "target": "Assessment table",
+          "xpath": "//table",
+          "timeout": 5000,
+          "description": "Wait for assessment table to load"
+        },
+        {
+          "step": 3,
+          "action": "wait",
+          "target": "Files loaded",
+          "xpath": "//div[contains(@class, 'bg-green-600')]",
+          "timeout": 10000,
+          "description": "Wait for uploaded files to appear",
+          "screenshot": true,
+          "screenshotDescription": "LKE page showing uploaded documents with green background"
+        },
+        {
+          "step": 4,
+          "action": "scroll",
+          "target": "Document with delete button",
+          "xpath": "(//div[contains(@class, 'bg-green-600')]//button[@title='Delete'])[1]",
+          "description": "Scroll to a document with delete button"
+        },
+        {
+          "step": 5,
+          "action": "click",
+          "target": "Delete button",
+          "xpath": "(//button[@title='Delete'])[1]",
+          "description": "Click delete button on document",
+          "screenshot": true,
+          "screenshotDescription": "Document row with delete (trash) button visible"
+        },
+        {
+          "step": 6,
+          "action": "wait",
+          "target": "Delete confirmation dialog",
+          "xpath": "//div[@role='alertdialog']",
+          "timeout": 3000,
+          "description": "Wait for delete confirmation dialog",
+          "screenshot": true,
+          "screenshotDescription": "Delete Document confirmation dialog with Cancel and Delete buttons"
+        },
+        {
+          "step": 7,
+          "action": "click",
+          "target": "Cancel button",
+          "xpath": "//div[@role='alertdialog']//button[contains(., 'Cancel')]",
+          "description": "Cancel the delete operation"
+        }
+      ],
+      "fields": [],
+      "modals": [
+        {
+          "name": "Delete Confirmation Dialog",
+          "trigger": "Click delete button on document",
+          "xpath": "//div[@role='alertdialog']",
+          "fields": []
+        }
+      ],
+      "expectedOutcome": "Delete confirmation dialog is displayed"
+    },
+    {
+      "id": "compare-previous-year",
+      "name": "Compare to Previous Year",
+      "description": "Enable comparison mode to compare current year data with previous year",
+      "url": "/lke",
+      "navigation": "LKE page → Compare with previous year checkbox",
+      "role": "admin",
+      "steps": [
+        {
+          "step": 1,
+          "action": "navigate",
+          "target": "LKE page",
+          "url": "/lke",
+          "description": "Navigate to LKE assessment page"
+        },
+        {
+          "step": 2,
+          "action": "wait",
+          "target": "Comparison checkbox label",
+          "xpath": "//label[contains(., 'Compare with previous year')]",
+          "timeout": 5000,
+          "description": "Wait for comparison mode checkbox to appear",
+          "screenshot": true,
+          "screenshotDescription": "LKE page header with 'Compare with previous year' checkbox unchecked"
+        },
+        {
+          "step": 3,
+          "action": "click",
+          "target": "Comparison mode checkbox",
+          "xpath": "//button[@role='checkbox'][@id='comparison-mode']",
+          "description": "Enable comparison mode"
+        },
+        {
+          "step": 4,
+          "action": "wait",
+          "target": "Comparison year selector",
+          "xpath": "//label[contains(., 'Compare with:')]",
+          "timeout": 3000,
+          "description": "Wait for comparison year selector to appear",
+          "screenshot": true,
+          "screenshotDescription": "Comparison mode enabled with year dropdown selector visible"
+        },
+        {
+          "step": 5,
+          "action": "wait",
+          "target": "Comparison columns header",
+          "xpath": "//th[contains(., 'Jawaban (')]",
+          "timeout": 5000,
+          "description": "Wait for comparison columns to load",
+          "screenshot": true,
+          "screenshotDescription": "Assessment table with side-by-side columns: Jawaban (year), Dokumen (year), Keterangan (year) for both years"
+        },
+        {
+          "step": 6,
+          "action": "scroll",
+          "target": "First question row",
+          "xpath": "(//tr[contains(@id, 'question-')])[1]",
+          "description": "Scroll to first question row"
+        },
+        {
+          "step": 7,
+          "action": "wait",
+          "target": "Comparison data",
+          "xpath": "//td[.//textarea[@disabled]]",
+          "timeout": 3000,
+          "description": "Wait for comparison data to load",
+          "screenshot": true,
+          "screenshotDescription": "Question row showing previous year data (read-only, grayed) and current year data (editable)"
+        }
+      ],
+      "fields": [],
+      "modals": [],
+      "expectedOutcome": "Comparison mode is enabled showing previous and current year data side by side"
+    },
+    {
+      "id": "copy-from-previous-year",
+      "name": "Copy File from Previous to Current Year",
+      "description": "Copy a document from previous year to current year using comparison mode",
+      "url": "/lke",
+      "navigation": "LKE page → Enable comparison → Click arrow on previous year document",
+      "role": "admin",
+      "steps": [
+        {
+          "step": 1,
+          "action": "navigate",
+          "target": "LKE page",
+          "url": "/lke",
+          "description": "Navigate to LKE assessment page"
+        },
+        {
+          "step": 2,
+          "action": "wait",
+          "target": "Comparison checkbox",
+          "xpath": "//button[@role='checkbox'][@id='comparison-mode']",
+          "timeout": 5000,
+          "description": "Wait for comparison mode checkbox"
+        },
+        {
+          "step": 3,
+          "action": "click",
+          "target": "Comparison mode checkbox",
+          "xpath": "//button[@role='checkbox'][@id='comparison-mode']",
+          "description": "Enable comparison mode",
+          "screenshot": true,
+          "screenshotDescription": "Enabling comparison mode by clicking the checkbox"
+        },
+        {
+          "step": 4,
+          "action": "wait",
+          "target": "Comparison document columns",
+          "xpath": "//th[contains(., 'Dokumen (')]",
+          "timeout": 5000,
+          "description": "Wait for comparison document columns to load",
+          "screenshot": true,
+          "screenshotDescription": "Comparison mode showing separate document columns for previous and current year"
+        },
+        {
+          "step": 5,
+          "action": "scroll",
+          "target": "Previous year document with copy button",
+          "xpath": "(//div[contains(@class, 'bg-zinc-300')]//button[@title='Copy to current year'])[1]",
+          "description": "Scroll to a previous year document with copy button"
+        },
+        {
+          "step": 6,
+          "action": "click",
+          "target": "Copy to current year button",
+          "xpath": "(//button[@title='Copy to current year'])[1]",
+          "description": "Click arrow button to copy file to current year",
+          "screenshot": true,
+          "screenshotDescription": "Previous year document (gray background) with copy arrow button highlighted"
+        },
+        {
+          "step": 7,
+          "action": "wait",
+          "target": "Copy Files dialog",
+          "xpath": "//div[@role='dialog'][.//h2[contains(., 'Copy Files')]]",
+          "timeout": 3000,
+          "description": "Wait for Copy Files dialog to open",
+          "screenshot": true,
+          "screenshotDescription": "Copy Files dialog with predestined target showing file ready to copy to current year"
+        },
+        {
+          "step": 8,
+          "action": "click",
+          "target": "Cancel button",
+          "xpath": "//div[@role='dialog']//button[contains(., 'Cancel')]",
+          "description": "Cancel the copy operation"
+        }
+      ],
+      "fields": [],
+      "modals": [
+        {
+          "name": "Copy Files Modal",
+          "trigger": "Click copy button on previous year document",
+          "xpath": "//div[@role='dialog'][.//h2[contains(., 'Copy Files')]]",
+          "fields": []
+        }
+      ],
+      "expectedOutcome": "Copy Files dialog opens with file from previous year ready to copy to current year"
+    }
+  ]
+}
